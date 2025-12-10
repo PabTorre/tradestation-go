@@ -1,0 +1,808 @@
+openapi: 3.0.3
+info:
+  title: TradeStation Go API
+  description: Low-level broker manager service for TradeStation API interactions
+  version: 1.0.0
+  contact:
+    name: TradeStation Go
+    url: https://github.com/earnings-chaser/augmented-trader
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+  - url: http://localhost:3000/api/v1
+    description: API v1 endpoints
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      description: Returns the health status of the service
+      operationId: healthCheck
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: tradestation-go
+
+  /api/v1/health:
+    get:
+      summary: Health check endpoint
+      description: Returns the health status of the service
+      operationId: healthCheckV1
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: tradestation-go
+
+  /api/v1/status:
+    get:
+      summary: Get connection and auth status
+      description: Returns the current authorization and connection status
+      operationId: getStatus
+      tags:
+        - Status
+      responses:
+        '200':
+          description: Status information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatus'
+
+  /api/v1/auth/status:
+    get:
+      summary: Get authentication status
+      description: Returns the current authentication status. Automatically refreshes tokens if needed.
+      operationId: getAuthStatus
+      tags:
+        - Authentication
+      responses:
+        '200':
+          description: Authentication status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatus'
+
+  /api/v1/auth:
+    get:
+      summary: Authentication page
+      description: Returns the authentication page HTML for initiating TradeStation OAuth flow
+      operationId: getAuthPage
+      tags:
+        - Authentication
+      responses:
+        '200':
+          description: Authentication page HTML
+          content:
+            text/html:
+              schema:
+                type: string
+    post:
+      summary: Initiate TradeStation authorization flow
+      description: Triggers the OAuth2 authorization flow with TradeStation. Returns an authorization URL if interaction is required.
+      operationId: authorize
+      tags:
+        - Authentication
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                force:
+                  type: boolean
+                  description: Force re-authorization even if tokens are valid.
+                  default: false
+                no_browser:
+                  type: boolean
+                  description: Do not open browser automatically for authorization.
+                  default: false
+                callback_port:
+                  type: string
+                  description: The port for the OAuth2 callback.
+                  default: "3000"
+      responses:
+        '200':
+          description: Authorization status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatus'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/accounts:
+    get:
+      summary: List all TradeStation accounts
+      description: Retrieves a list of all linked TradeStation accounts with basic information.
+      operationId: getAccounts
+      tags:
+        - Accounts
+      responses:
+        '200':
+          description: A list of TradeStation accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountInfo'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/accounts/{accountId}:
+    get:
+      summary: Get raw account balance data (debug endpoint)
+      description: Returns the raw JSON response from TradeStation API for a specific account. This endpoint is designed for debugging data issues and returns the exact response from TradeStation without transformation.
+      operationId: getAccountRawData
+      tags:
+        - Accounts
+        - Debug
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: The ID of the TradeStation account.
+          schema:
+            type: string
+          example: SIM2219235M
+      responses:
+        '200':
+          description: Raw JSON response from TradeStation API
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Raw TradeStation API response (structure varies by account type)
+                example:
+                  BODBalances:
+                    - AccountID: SIM2219235M
+                      AccountType: Margin
+                      BalanceDetail:
+                        AccountBalance: "-15090.3373"
+                        CashAvailableToWithdraw: "0"
+                        DayTradingMarginableBuyingPower: "140334.5408"
+                  Errors: []
+        '400':
+          description: Invalid account ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/accounts/{accountId}/balances:
+    get:
+      summary: Get account balances
+      description: Returns balance information for a specific TradeStation account.
+      operationId: getAccountBalances
+      tags:
+        - Accounts
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: The ID of the TradeStation account.
+          schema:
+            type: string
+          example: SIM2219235M
+      responses:
+        '200':
+          description: Account balance information.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        '400':
+          description: Invalid account ID
+        '404':
+          description: Account not found
+        '500':
+          description: Internal server error
+
+  /api/v1/accounts/{accountId}/positions:
+    get:
+      summary: Get all positions for an account
+      description: Retrieves all open positions for a specified TradeStation account.
+      operationId: getAccountPositions
+      tags:
+        - Positions
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: The ID of the TradeStation account.
+          schema:
+            type: string
+          example: SIM2219235M
+      responses:
+        '200':
+          description: A list of positions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Position'
+        '400':
+          description: Invalid account ID
+        '404':
+          description: Account not found
+        '500':
+          description: Internal server error
+
+  /api/v1/accounts/{accountId}/positions/{symbol}:
+    get:
+      summary: Get specific position for an account
+      description: Retrieves a specific position by symbol for a TradeStation account.
+      operationId: getAccountPositionBySymbol
+      tags:
+        - Positions
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: The ID of the TradeStation account.
+          schema:
+            type: string
+          example: SIM2219235M
+        - name: symbol
+          in: path
+          required: true
+          description: The trading symbol.
+          schema:
+            type: string
+          example: AAPL
+      responses:
+        '200':
+          description: Position information.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Position'
+        '400':
+          description: Invalid account ID or symbol
+        '404':
+          description: Position not found
+        '500':
+          description: Internal server error
+
+  /api/v1/accounts/{accountId}/orders:
+    get:
+      summary: Get orders for an account
+      description: Retrieves orders for a specified TradeStation account with optional status filter.
+      operationId: getAccountOrders
+      tags:
+        - Orders
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: The ID of the TradeStation account.
+          schema:
+            type: string
+          example: SIM2219235M
+        - name: status
+          in: query
+          required: false
+          description: Filter orders by status (e.g., OPEN, FILLED, CANCELLED).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A list of orders.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+        '400':
+          description: Invalid account ID
+        '404':
+          description: Account not found
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/{orderId}:
+    get:
+      summary: Get order details
+      description: Retrieves details for a specific order by order ID.
+      operationId: getOrder
+      tags:
+        - Orders
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          description: The order ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Invalid order ID
+        '404':
+          description: Order not found
+        '500':
+          description: Internal server error
+    delete:
+      summary: Cancel order
+      description: Cancels a specific order by order ID.
+      operationId: cancelOrder
+      tags:
+        - Orders
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          description: The order ID to cancel.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order cancelled successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: cancelled
+                  order_id:
+                    type: string
+        '400':
+          description: Invalid order ID
+        '404':
+          description: Order not found
+        '500':
+          description: Internal server error
+
+  /api/v1/orders:
+    post:
+      summary: Place single order
+      description: Places a single order (Market, Limit, Stop, or Stop Limit).
+      operationId: placeOrder
+      tags:
+        - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - account_id
+                - symbol
+                - quantity
+                - order_type
+                - action
+              properties:
+                account_id:
+                  type: string
+                  description: TradeStation account ID
+                symbol:
+                  type: string
+                  description: Trading symbol
+                quantity:
+                  type: integer
+                  description: Order quantity
+                order_type:
+                  type: string
+                  enum: [MARKET, LIMIT, STOP, STOP_LIMIT]
+                  description: Order type
+                action:
+                  type: string
+                  enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
+                  description: Trade action
+                price:
+                  type: number
+                  format: float
+                  description: Limit price (required for LIMIT and STOP_LIMIT)
+                stop_price:
+                  type: number
+                  format: float
+                  description: Stop price (required for STOP and STOP_LIMIT)
+      responses:
+        '200':
+          description: Order placed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Bad request
+        '404':
+          description: Account not found
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/bracket:
+    post:
+      summary: Place bracket order
+      description: Places a bracket order (entry order with stop loss and optional target).
+      operationId: placeBracketOrder
+      tags:
+        - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - account_id
+                - symbol
+                - quantity
+                - entry
+                - stop
+              properties:
+                account_id:
+                  type: string
+                  description: TradeStation account ID
+                symbol:
+                  type: string
+                  description: Trading symbol
+                quantity:
+                  type: integer
+                  description: Order quantity
+                entry:
+                  type: number
+                  format: float
+                  description: Entry limit price
+                stop:
+                  type: number
+                  format: float
+                  description: Stop loss price
+                target:
+                  type: number
+                  format: float
+                  description: Optional target/limit price
+      responses:
+        '200':
+          description: Bracket order placed successfully.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+        '400':
+          description: Bad request
+        '404':
+          description: Account not found
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/oco:
+    post:
+      summary: Place OCO order
+      description: Places an OCO (One-Cancels-Other) order group.
+      operationId: placeOCOOrder
+      tags:
+        - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - account_id
+                - orders
+              properties:
+                account_id:
+                  type: string
+                  description: TradeStation account ID
+                orders:
+                  type: array
+                  minItems: 2
+                  description: Array of order requests (minimum 2 required)
+                  items:
+                    $ref: '#/components/schemas/OrderRequest'
+      responses:
+        '200':
+          description: OCO order placed successfully.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+        '400':
+          description: Bad request
+        '404':
+          description: Account not found
+        '500':
+          description: Internal server error
+
+  /:
+    get:
+      summary: Service information
+      description: Returns service information and available endpoints
+      operationId: getServiceInfo
+      tags:
+        - Info
+      responses:
+        '200':
+          description: Service information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service:
+                    type: string
+                    example: tradestation-go
+                  version:
+                    type: string
+                    example: 1.0.0
+                  endpoints:
+                    type: array
+                    items:
+                      type: string
+                    example:
+                      - GET /health
+                      - GET /status
+                      - GET /auth/status
+
+components:
+  schemas:
+    AuthStatus:
+      type: object
+      properties:
+        access_token_expires_at:
+          type: string
+          format: date-time
+          description: When the access token expires
+        access_token_valid:
+          type: boolean
+          description: Whether the access token is currently valid
+        access_token_seconds_remaining:
+          type: integer
+          description: Seconds until access token expires
+        access_token_last_update:
+          type: string
+          format: date-time
+          description: When the access token was last updated
+        refresh_token_present:
+          type: boolean
+          description: Whether a refresh token is available
+        refresh_token_last_update:
+          type: string
+          format: date-time
+          description: When the refresh token was last updated
+        refresh_token_expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the refresh token expires
+        authorization_url:
+          type: string
+          description: URL for OAuth authorization (if required)
+        requires_interaction:
+          type: boolean
+          description: Whether user interaction is required for authorization
+
+    AccountInfo:
+      type: object
+      properties:
+        AccountID:
+          type: string
+          description: TradeStation account ID
+          example: SIM2219235M
+        AccountType:
+          type: string
+          description: Type of account (e.g., Margin, Forex, Futures)
+          example: Margin
+        AccountAlias:
+          type: string
+          description: Account alias/name
+        BuyingPower:
+          type: number
+          format: float
+          description: Available buying power
+        CashBalance:
+          type: number
+          format: float
+          description: Cash balance
+        AccountValue:
+          type: number
+          format: float
+          description: Total account value
+
+    Balance:
+      type: object
+      properties:
+        cash_balance:
+          type: number
+          format: float
+          description: Cash balance
+        buying_power:
+          type: number
+          format: float
+          description: Buying power
+        day_trading_buying_power:
+          type: number
+          format: float
+          description: Day trading buying power
+        equity:
+          type: number
+          format: float
+          description: Account equity
+        market_value:
+          type: number
+          format: float
+          description: Market value of positions
+
+    Position:
+      type: object
+      properties:
+        symbol:
+          type: string
+          description: Trading symbol
+        quantity:
+          type: integer
+          description: Position quantity
+        average_price:
+          type: number
+          format: float
+          description: Average entry price
+        current_price:
+          type: number
+          format: float
+          description: Current market price
+        market_value:
+          type: number
+          format: float
+          description: Current market value
+        unrealized_pnl:
+          type: number
+          format: float
+          description: Unrealized profit/loss
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+
+    Order:
+      type: object
+      properties:
+        OrderID:
+          type: string
+          description: Unique order identifier
+        Symbol:
+          type: string
+          description: Trading symbol
+        Quantity:
+          type: integer
+          description: Order quantity
+        Status:
+          type: string
+          description: Order status (e.g., OPEN, FILLED, CANCELLED)
+        OrderType:
+          type: string
+          description: Order type (e.g., Market, Limit, StopMarket)
+        TradeAction:
+          type: string
+          description: Trade action (BUY, SELL, etc.)
+        LimitPrice:
+          type: number
+          format: float
+          description: Limit price (if applicable)
+        StopPrice:
+          type: number
+          format: float
+          description: Stop price (if applicable)
+
+    OrderRequest:
+      type: object
+      properties:
+        AccountID:
+          type: string
+          description: TradeStation account ID
+        Symbol:
+          type: string
+          description: Trading symbol
+        Quantity:
+          type: integer
+          description: Order quantity
+        OrderType:
+          type: string
+          enum: [Market, Limit, StopMarket, StopLimit]
+          description: Order type
+        TradeAction:
+          type: string
+          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
+          description: Trade action
+        LimitPrice:
+          type: number
+          format: float
+          description: Limit price (for LIMIT orders)
+        StopPrice:
+          type: number
+          format: float
+          description: Stop price (for STOP orders)
+        TimeInForceDur:
+          type: string
+          enum: [DAY, GTC, IOC, FOK]
+          description: Time in force duration
+
+tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Status
+    description: Service status endpoints
+  - name: Authentication
+    description: Authentication endpoints
+  - name: Accounts
+    description: Account management endpoints
+  - name: Positions
+    description: Position query endpoints
+  - name: Orders
+    description: Order management endpoints
+  - name: Debug
+    description: Debug endpoints for troubleshooting
+  - name: Info
+    description: Service information endpoints
+

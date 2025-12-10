@@ -1,0 +1,25 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+coverage.txt
+test-report.xml
+debug*.log
+
+# compiled binaries
+pv-tradestation
+
+# configuration development files
+*.env
+tradestation.toml
+*.state
+.vscode
+*.toml

@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  tradestation-go:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tradestation-go:latest
+    container_name: tradestation-go
+    ports:
+      - "3000:3000"
+    environment:
+      - TRADESTATION_API_KEY=${TRADESTATION_API_KEY}
+      - TRADESTATION_SECRET=${TRADESTATION_SECRET}
+      - TRADESTATION_ACCOUNT_ID=${TRADESTATION_ACCOUNT_ID}
+      - TRADING_ENVIRONMENT=${TRADING_ENVIRONMENT:-SIM}
+      - TRADESTATION_KEY_FILE=${TRADESTATION_KEY_FILE:-/app/.tradestation/key}
+      - TRADESTATION_STATE_FILE=${TRADESTATION_STATE_FILE:-/app/.tradestation/state.enc}
+      - OAUTH2_CALLBACK_PORT=${OAUTH2_CALLBACK_PORT:-3001}
+      - TRADESTATION_DEBUG=${TRADESTATION_DEBUG:-false}
+    volumes:
+      - tradestation-state:/app/.tradestation
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/tradestation-go", "--version"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  tradestation-state:
+    driver: local
