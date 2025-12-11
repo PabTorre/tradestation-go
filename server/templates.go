@@ -2217,6 +2217,8 @@ const marketDataPageContent = `
                       barsChart.destroy();
                       barsChart = null;
                     }
+                    // Create line chart as fallback
+                    createLineChart();
                   }
                 }
               }, 200);
@@ -2292,6 +2294,12 @@ const marketDataPageContent = `
                 }
               }
             });
+            console.log('Line chart created successfully');
+          };
+          
+          // If candlestick failed or didn't render, use line chart
+          if (!hasFinancial || !barsChart) {
+            createLineChart();
           }
           
           // Add data table with all TradeStation fields
