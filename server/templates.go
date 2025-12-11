@@ -1571,3 +1571,565 @@ const ordersPageContent = `
       }
     </style>
 `
+
+const marketDataPageContent = `
+    <div class="card">
+      <h1>Market Data Tester</h1>
+      <p class="muted">Interactive tool to test all market data endpoints including quotes, bars, symbols, and options</p>
+    </div>
+    
+    <div class="card">
+      <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border);">
+        <button class="tab-btn active" onclick="switchTab('quotes')" id="tab-quotes">Quotes</button>
+        <button class="tab-btn" onclick="switchTab('bars')" id="tab-bars">Historical Bars</button>
+        <button class="tab-btn" onclick="switchTab('symbols')" id="tab-symbols">Symbol Info</button>
+        <button class="tab-btn" onclick="switchTab('options')" id="tab-options">Options</button>
+        <button class="tab-btn" onclick="switchTab('streaming')" id="tab-streaming">Streaming</button>
+      </div>
+      
+      <!-- Quotes Tab -->
+      <div id="tab-content-quotes" class="tab-content active">
+        <h2>Quote Tester</h2>
+        <div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: flex-end;">
+          <div style="flex: 1;">
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbols (comma-separated)</label>
+            <input type="text" id="quote-symbols" placeholder="AAPL,MSFT,GOOGL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+          </div>
+          <button class="btn btn-primary" onclick="fetchQuotes()">Get Quotes</button>
+          <button class="btn" onclick="toggleQuoteStream()" id="quote-stream-btn">Start Stream</button>
+        </div>
+        <div id="quote-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- Bars Tab -->
+      <div id="tab-content-bars" class="tab-content">
+        <h2>Historical Bars Tester</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol</label>
+            <input type="text" id="bars-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Interval</label>
+            <input type="number" id="bars-interval" value="1" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Unit</label>
+            <select id="bars-unit" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <option value="Minute">Minute</option>
+              <option value="Daily" selected>Daily</option>
+              <option value="Weekly">Weekly</option>
+              <option value="Monthly">Monthly</option>
+            </select>
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Bars Back</label>
+            <input type="number" id="bars-back" value="100" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="fetchBars()">Get Bars</button>
+        <div id="bars-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- Symbols Tab -->
+      <div id="tab-content-symbols" class="tab-content">
+        <h2>Symbol Info Tester</h2>
+        <div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: flex-end;">
+          <div style="flex: 1;">
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbols (comma-separated)</label>
+            <input type="text" id="symbols-input" placeholder="AAPL,MSFT,GOOGL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+          </div>
+          <button class="btn btn-primary" onclick="fetchSymbolInfo()">Get Symbol Info</button>
+        </div>
+        <div id="symbols-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- Options Tab -->
+      <div id="tab-content-options" class="tab-content">
+        <h2>Options Data Tester</h2>
+        <div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: flex-end;">
+          <div style="flex: 1;">
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Underlying Symbol</label>
+            <input type="text" id="options-underlying" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+          </div>
+          <button class="btn btn-primary" onclick="fetchOptionExpirations()">Get Expirations</button>
+          <button class="btn" onclick="fetchOptionStrikes()">Get Strikes</button>
+          <button class="btn" onclick="fetchSpreadTypes()">Get Spread Types</button>
+        </div>
+        <div id="options-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- Streaming Tab -->
+      <div id="tab-content-streaming" class="tab-content">
+        <h2>Streaming Tester</h2>
+        <div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: flex-end;">
+          <div style="flex: 1;">
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbols (comma-separated)</label>
+            <input type="text" id="stream-symbols" placeholder="AAPL,MSFT" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+          </div>
+          <button class="btn btn-primary" onclick="startQuoteStream()">Start Quote Stream</button>
+          <button class="btn" onclick="stopQuoteStream()">Stop Stream</button>
+        </div>
+        <div id="stream-status" style="margin-bottom: 1rem; padding: 0.75rem; background: var(--panel-alt); border-radius: 0.5rem; font-size: 0.85rem;">
+          <span id="stream-status-text">Not connected</span>
+        </div>
+        <div id="stream-results" style="max-height: 400px; overflow-y: auto; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; font-family: monospace; font-size: 0.85rem;"></div>
+      </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script>
+      let currentTab = 'quotes';
+      let quoteStreamEventSource = null;
+      let barsChart = null;
+      
+      function switchTab(tabName) {
+        currentTab = tabName;
+        // Hide all tabs
+        document.querySelectorAll('.tab-content').forEach(tab => {
+          tab.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.classList.remove('active');
+        });
+        // Show selected tab
+        document.getElementById('tab-content-' + tabName).classList.add('active');
+        document.getElementById('tab-' + tabName).classList.add('active');
+      }
+      
+      async function fetchQuotes() {
+        const symbols = document.getElementById('quote-symbols').value.trim().toUpperCase();
+        if (!symbols) {
+          alert('Please enter at least one symbol');
+          return;
+        }
+        
+        const resultsDiv = document.getElementById('quote-results');
+        resultsDiv.innerHTML = '<p class="muted">Loading quotes...</p>';
+        
+        try {
+          const symbolList = symbols.split(',').map(s => s.trim()).filter(s => s);
+          const quotes = [];
+          
+          // Fetch quotes individually
+          for (const symbol of symbolList) {
+            try {
+              const response = await fetch('/api/v1/quotes/' + encodeURIComponent(symbol));
+              if (response.ok) {
+                const quote = await response.json();
+                quotes.push(quote);
+              } else {
+                quotes.push({ Symbol: symbol, Error: 'Not found' });
+              }
+            } catch (err) {
+              quotes.push({ Symbol: symbol, Error: err.message });
+            }
+          }
+          
+          if (quotes.length === 0) {
+            resultsDiv.innerHTML = '<p class="muted">No quotes found</p>';
+            return;
+          }
+          
+          let html = '<table><thead><tr><th>Symbol</th><th>Last</th><th>Bid</th><th>Ask</th><th>Volume</th><th>Change</th><th>Change %</th><th>High</th><th>Low</th></tr></thead><tbody>';
+          quotes.forEach(quote => {
+            if (quote.Error) {
+              html += '<tr><td><code>' + quote.Symbol + '</code></td><td colspan="8" class="muted">' + quote.Error + '</td></tr>';
+            } else {
+              const last = quote.Last || quote.last || 0;
+              const bid = quote.Bid || quote.bid || 0;
+              const ask = quote.Ask || quote.ask || 0;
+              const volume = quote.Volume || quote.volume || 0;
+              const change = quote.Change || quote.change || 0;
+              const changePercent = quote.ChangePercent || quote.change_percent || 0;
+              const high = quote.High || quote.high || 0;
+              const low = quote.Low || quote.low || 0;
+              const changeClass = change >= 0 ? 'positive' : 'negative';
+              
+              html += '<tr>' +
+                '<td><code>' + (quote.Symbol || quote.symbol || 'N/A') + '</code></td>' +
+                '<td><strong>$' + last.toFixed(2) + '</strong></td>' +
+                '<td>$' + bid.toFixed(2) + '</td>' +
+                '<td>$' + ask.toFixed(2) + '</td>' +
+                '<td>' + volume.toLocaleString() + '</td>' +
+                '<td class="' + changeClass + '">' + (change >= 0 ? '+' : '') + change.toFixed(2) + '</td>' +
+                '<td class="' + changeClass + '">' + (changePercent >= 0 ? '+' : '') + changePercent.toFixed(2) + '%</td>' +
+                '<td>$' + high.toFixed(2) + '</td>' +
+                '<td>$' + low.toFixed(2) + '</td>' +
+              '</tr>';
+            }
+          });
+          html += '</tbody></table>';
+          resultsDiv.innerHTML = html;
+        } catch (err) {
+          resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
+        }
+      }
+      
+      async function fetchBars() {
+        const symbol = document.getElementById('bars-symbol').value.trim().toUpperCase();
+        const interval = document.getElementById('bars-interval').value;
+        const unit = document.getElementById('bars-unit').value;
+        const barsBack = document.getElementById('bars-back').value;
+        
+        if (!symbol) {
+          alert('Please enter a symbol');
+          return;
+        }
+        
+        const resultsDiv = document.getElementById('bars-results');
+        resultsDiv.innerHTML = '<p class="muted">Loading bars...</p>';
+        
+        try {
+          const url = '/api/v1/marketdata/bars/' + encodeURIComponent(symbol) + 
+            '?interval=' + interval + '&unit=' + unit + '&barsback=' + barsBack;
+          const response = await fetch(url);
+          
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to fetch bars');
+          }
+          
+          const data = await response.json();
+          const bars = data.bars || [];
+          
+          if (bars.length === 0) {
+            resultsDiv.innerHTML = '<p class="muted">No bars found</p>';
+            return;
+          }
+          
+          // Destroy existing chart
+          if (barsChart) {
+            barsChart.destroy();
+            barsChart = null;
+          }
+          
+          // Create chart
+          const chartDiv = document.createElement('div');
+          chartDiv.style.marginBottom = '1rem';
+          chartDiv.innerHTML = '<canvas id="bars-chart" style="max-height: 400px;"></canvas>';
+          resultsDiv.innerHTML = '';
+          resultsDiv.appendChild(chartDiv);
+          
+          const ctx = document.getElementById('bars-chart');
+          const labels = bars.map(b => new Date(b.Time || b.time).toLocaleString()).reverse();
+          const closes = bars.map(b => b.Close || b.close || 0).reverse();
+          const highs = bars.map(b => b.High || b.high || 0).reverse();
+          const lows = bars.map(b => b.Low || b.low || 0).reverse();
+          const opens = bars.map(b => b.Open || b.open || 0).reverse();
+          
+          barsChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+              labels: labels,
+              datasets: [{
+                label: 'Close',
+                data: closes,
+                borderColor: '#6c7bff',
+                backgroundColor: 'rgba(108,123,255,0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.1
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { labels: { color: '#f4f5fb' } }
+              },
+              scales: {
+                x: { ticks: { color: '#8b93b7' }, grid: { color: 'rgba(255,255,255,0.08)' } },
+                y: { ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) }, grid: { color: 'rgba(255,255,255,0.08)' } }
+              }
+            }
+          });
+          
+          // Add data table
+          const tableDiv = document.createElement('div');
+          tableDiv.style.marginTop = '1rem';
+          let tableHtml = '<table style="font-size: 0.85rem;"><thead><tr><th>Time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody>';
+          bars.slice(0, 20).reverse().forEach(bar => {
+            const time = new Date(bar.Time || bar.time).toLocaleString();
+            tableHtml += '<tr>' +
+              '<td>' + time + '</td>' +
+              '<td>$' + (bar.Open || bar.open || 0).toFixed(2) + '</td>' +
+              '<td>$' + (bar.High || bar.high || 0).toFixed(2) + '</td>' +
+              '<td>$' + (bar.Low || bar.low || 0).toFixed(2) + '</td>' +
+              '<td>$' + (bar.Close || bar.close || 0).toFixed(2) + '</td>' +
+              '<td>' + ((bar.Volume || bar.volume || 0).toLocaleString()) + '</td>' +
+            '</tr>';
+          });
+          tableHtml += '</tbody></table>';
+          tableDiv.innerHTML = tableHtml;
+          resultsDiv.appendChild(tableDiv);
+        } catch (err) {
+          resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
+        }
+      }
+      
+      async function fetchSymbolInfo() {
+        const symbols = document.getElementById('symbols-input').value.trim().toUpperCase();
+        if (!symbols) {
+          alert('Please enter at least one symbol');
+          return;
+        }
+        
+        const resultsDiv = document.getElementById('symbols-results');
+        resultsDiv.innerHTML = '<p class="muted">Loading symbol info...</p>';
+        
+        try {
+          const symbolList = symbols.split(',').map(s => s.trim()).filter(s => s);
+          const url = '/api/v1/marketdata/symbols/' + symbolList.join(',');
+          const response = await fetch(url);
+          
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to fetch symbol info');
+          }
+          
+          const data = await response.json();
+          const symbolInfo = data.symbols || [];
+          
+          if (symbolInfo.length === 0) {
+            resultsDiv.innerHTML = '<p class="muted">No symbol info found</p>';
+            return;
+          }
+          
+          let html = '<table><thead><tr><th>Symbol</th><th>Description</th><th>Exchange</th><th>Category</th><th>SubCategory</th></tr></thead><tbody>';
+          symbolInfo.forEach(sym => {
+            html += '<tr>' +
+              '<td><code>' + (sym.Symbol || sym.symbol || 'N/A') + '</code></td>' +
+              '<td>' + (sym.Description || sym.description || '—') + '</td>' +
+              '<td>' + (sym.Exchange || sym.exchange || '—') + '</td>' +
+              '<td>' + (sym.Category || sym.category || '—') + '</td>' +
+              '<td>' + (sym.SubCategory || sym.sub_category || '—') + '</td>' +
+            '</tr>';
+          });
+          html += '</tbody></table>';
+          resultsDiv.innerHTML = html;
+        } catch (err) {
+          resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
+        }
+      }
+      
+      async function fetchOptionExpirations() {
+        const underlying = document.getElementById('options-underlying').value.trim().toUpperCase();
+        if (!underlying) {
+          alert('Please enter an underlying symbol');
+          return;
+        }
+        
+        const resultsDiv = document.getElementById('options-results');
+        resultsDiv.innerHTML = '<p class="muted">Loading expirations...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/marketdata/options/expirations/' + encodeURIComponent(underlying));
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to fetch expirations');
+          }
+          
+          const data = await response.json();
+          const expirations = data.expirations || [];
+          
+          let html = '<h3>Expirations for ' + underlying + '</h3>';
+          if (expirations.length === 0) {
+            html += '<p class="muted">No expirations found</p>';
+          } else {
+            html += '<ul style="list-style: none; padding: 0;">';
+            expirations.forEach(exp => {
+              const date = exp.ExpirationDate || exp.expiration_date || 'N/A';
+              html += '<li style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; margin-bottom: 0.5rem;">' + date + '</li>';
+            });
+            html += '</ul>';
+          }
+          resultsDiv.innerHTML = html;
+        } catch (err) {
+          resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
+        }
+      }
+      
+      async function fetchOptionStrikes() {
+        const underlying = document.getElementById('options-underlying').value.trim().toUpperCase();
+        if (!underlying) {
+          alert('Please enter an underlying symbol');
+          return;
+        }
+        
+        const resultsDiv = document.getElementById('options-results');
+        resultsDiv.innerHTML = '<p class="muted">Loading strikes...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/marketdata/options/strikes/' + encodeURIComponent(underlying));
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to fetch strikes');
+          }
+          
+          const data = await response.json();
+          const strikes = data.strikes || [];
+          
+          let html = '<h3>Strikes for ' + underlying + '</h3>';
+          if (strikes.length === 0) {
+            html += '<p class="muted">No strikes found</p>';
+          } else {
+            html += '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0.5rem;">';
+            strikes.forEach(strike => {
+              const price = strike.StrikePrice || strike.strike_price || 0;
+              html += '<div style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; text-align: center;">$' + price.toFixed(2) + '</div>';
+            });
+            html += '</div>';
+          }
+          resultsDiv.innerHTML = html;
+        } catch (err) {
+          resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
+        }
+      }
+      
+      async function fetchSpreadTypes() {
+        const resultsDiv = document.getElementById('options-results');
+        resultsDiv.innerHTML = '<p class="muted">Loading spread types...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/marketdata/options/spreadtypes');
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Failed to fetch spread types');
+          }
+          
+          const data = await response.json();
+          const spreadTypes = data.spread_types || [];
+          
+          let html = '<h3>Option Spread Types</h3>';
+          if (spreadTypes.length === 0) {
+            html += '<p class="muted">No spread types found</p>';
+          } else {
+            html += '<table><thead><tr><th>Spread Type</th><th>Description</th><th>Num Legs</th><th>Max Expirations</th></tr></thead><tbody>';
+            spreadTypes.forEach(st => {
+              html += '<tr>' +
+                '<td><code>' + (st.SpreadType || st.spread_type || 'N/A') + '</code></td>' +
+                '<td>' + (st.Description || st.description || '—') + '</td>' +
+                '<td>' + (st.NumLegs || st.num_legs || '—') + '</td>' +
+                '<td>' + (st.MaxExpirations || st.max_expirations || '—') + '</td>' +
+              '</tr>';
+            });
+            html += '</tbody></table>';
+          }
+          resultsDiv.innerHTML = html;
+        } catch (err) {
+          resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
+        }
+      }
+      
+      function startQuoteStream() {
+        const symbols = document.getElementById('stream-symbols').value.trim().toUpperCase();
+        if (!symbols) {
+          alert('Please enter at least one symbol');
+          return;
+        }
+        
+        stopQuoteStream(); // Stop any existing stream
+        
+        const symbolList = symbols.split(',').map(s => s.trim()).filter(s => s);
+        const url = '/api/v1/stream/marketdata/quotes/' + symbolList.join(',');
+        
+        quoteStreamEventSource = new EventSource(url);
+        const resultsDiv = document.getElementById('stream-results');
+        const statusText = document.getElementById('stream-status-text');
+        
+        statusText.textContent = 'Connecting...';
+        statusText.style.color = 'var(--warning)';
+        
+        quoteStreamEventSource.onopen = () => {
+          statusText.textContent = 'Connected - Streaming quotes for: ' + symbolList.join(', ');
+          statusText.style.color = 'var(--positive)';
+          resultsDiv.innerHTML = '<div style="color: var(--positive);">Stream started at ' + new Date().toLocaleTimeString() + '</div>';
+        };
+        
+        quoteStreamEventSource.onmessage = (event) => {
+          try {
+            const quote = JSON.parse(event.data);
+            const time = new Date().toLocaleTimeString();
+            const symbol = quote.Symbol || quote.symbol || 'N/A';
+            const last = quote.Last || quote.last || 0;
+            const change = quote.Change || quote.change || 0;
+            const changeClass = change >= 0 ? 'positive' : 'negative';
+            
+            resultsDiv.innerHTML = '<div style="margin-bottom: 0.5rem; padding: 0.5rem; background: rgba(108,123,255,0.1); border-radius: 0.25rem;">' +
+              '<strong>' + symbol + '</strong> $' + last.toFixed(2) + 
+              ' <span class="' + changeClass + '">(' + (change >= 0 ? '+' : '') + change.toFixed(2) + ')</span>' +
+              ' <span style="color: var(--muted); font-size: 0.75rem;">' + time + '</span>' +
+              '</div>' + resultsDiv.innerHTML;
+            
+            // Keep only last 50 messages
+            const messages = resultsDiv.querySelectorAll('div');
+            if (messages.length > 50) {
+              messages[messages.length - 1].remove();
+            }
+          } catch (err) {
+            resultsDiv.innerHTML = '<div style="color: var(--danger);">Parse error: ' + err.message + '</div>' + resultsDiv.innerHTML;
+          }
+        };
+        
+        quoteStreamEventSource.onerror = (err) => {
+          statusText.textContent = 'Connection error';
+          statusText.style.color = 'var(--danger)';
+          console.error('SSE error:', err);
+        };
+      }
+      
+      function stopQuoteStream() {
+        if (quoteStreamEventSource) {
+          quoteStreamEventSource.close();
+          quoteStreamEventSource = null;
+          document.getElementById('stream-status-text').textContent = 'Not connected';
+          document.getElementById('stream-status-text').style.color = 'var(--muted)';
+        }
+      }
+      
+      function toggleQuoteStream() {
+        if (quoteStreamEventSource) {
+          stopQuoteStream();
+          document.getElementById('quote-stream-btn').textContent = 'Start Stream';
+        } else {
+          startQuoteStream();
+          document.getElementById('quote-stream-btn').textContent = 'Stop Stream';
+        }
+      }
+      
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+    </script>
+    
+    <style>
+      .tab-btn {
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 0.75rem 1.5rem;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: 0.9rem;
+        font-weight: 500;
+        transition: all 0.2s;
+      }
+      .tab-btn:hover {
+        color: var(--text);
+        background: rgba(108,123,255,0.1);
+      }
+      .tab-btn.active {
+        color: var(--accent);
+        border-bottom-color: var(--accent);
+      }
+      .tab-content {
+        display: none;
+      }
+      .tab-content.active {
+        display: block;
+      }
+    </style>
+`

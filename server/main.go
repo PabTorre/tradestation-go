@@ -1350,6 +1350,18 @@ func main() {
 		}
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
+	
+	// Market Data page
+	mux.HandleFunc("/marketdata", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			nav := renderNav("/marketdata")
+			html := fmt.Sprintf(baseHTMLTemplate, "Market Data", nav, marketDataPageContent)
+			fmt.Fprint(w, html)
+			return
+		}
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	})
 
 	// Get port from environment or default to 3000
 	port := os.Getenv("PORT")

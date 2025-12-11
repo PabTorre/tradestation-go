@@ -22,6 +22,7 @@ func renderNav(activePage string) string {
 	writeLink("/accounts", "Accounts", activePage == "/accounts")
 	writeLink("/orders", "Orders", activePage == "/orders")
 	writeLink("/positions", "Positions", activePage == "/positions")
+	writeLink("/marketdata", "Market Data", activePage == "/marketdata")
 	writeLink("/api/", "API Docs", activePage == "/api/")
 	writeLink("/auth", "Auth", activePage == "/auth")
 	
