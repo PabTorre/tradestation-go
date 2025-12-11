@@ -2062,7 +2062,6 @@ const marketDataPageContent = `
           }
           
           if (!hasFinancial) {
-          } else {
             // Fallback: use line chart with OHLC as separate series
             barsChart = new Chart(ctx, {
               type: 'line',
