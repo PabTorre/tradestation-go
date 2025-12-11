@@ -2099,15 +2099,7 @@ const marketDataPageContent = `
               }
             });
           
-          // Try to use candlestick chart if available, otherwise fall back to line chart
-          let hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
-          
-          console.log('Chart.js available:', typeof Chart !== 'undefined');
-          console.log('Financial chart available:', hasFinancial);
-          console.log('OHLC data sample:', ohlcData.slice(0, 3));
-          console.log('Labels sample:', labels.slice(0, 3));
-          
-          if (hasFinancial) {
+          // Add data table with all TradeStation fields
             // For candlestick charts with category scale, chartjs-chart-financial expects: [{o, h, l, c}, ...]
             // The data is mapped to labels by index, so we don't need timestamps
             const candlestickData = ohlcData.map(d => ({
