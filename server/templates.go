@@ -2172,14 +2172,37 @@ const marketDataPageContent = `
               barsChart.update();
               console.log('Chart updated');
               
-              // Check if chart is actually rendering
+              // Check if chart is actually rendering candlesticks
               setTimeout(() => {
                 const chartArea = barsChart.chartArea;
                 console.log('Chart area:', chartArea);
-                if (!chartArea || chartArea.width === 0 || chartArea.height === 0) {
-                  console.warn('Chart area is zero - chart may not be rendering');
+                console.log('Chart scales:', barsChart.scales);
+                
+                // Check if candlestick elements are being created
+                const meta = barsChart.getDatasetMeta(0);
+                console.log('Chart meta:', meta);
+                console.log('Data elements count:', meta.data ? meta.data.length : 0);
+                
+                if (meta.data && meta.data.length > 0) {
+                  const firstElement = meta.data[0];
+                  console.log('First element:', firstElement);
+                  console.log('Element type:', firstElement.constructor.name);
+                  console.log('Element has x/y:', 'x' in firstElement, 'y' in firstElement);
+                  
+                  // Check if element has candlestick-specific properties
+                  if (firstElement.candlestick) {
+                    console.log('Element has candlestick properties:', firstElement.candlestick);
+                  } else {
+                    console.warn('Element does not have candlestick properties - may not be rendering correctly');
+                  }
+                } else {
+                  console.warn('No data elements found - candlestick chart not rendering');
+                  console.warn('Falling back to line chart');
+                  hasFinancial = false;
+                  barsChart.destroy();
+                  barsChart = null;
                 }
-              }, 100);
+              }, 200);
             } catch (err) {
               console.error('Error creating candlestick chart:', err);
               console.error('Error stack:', err.stack);
