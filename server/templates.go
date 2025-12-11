@@ -1302,10 +1302,16 @@ const ordersPageContent = `
             }
           }
           
-          // Apply filters
-          let filtered = allOrders;
+          // Apply filters and extract symbols from legs
+          let filtered = allOrders.map(order => {
+            // Extract symbol from first leg
+            const leg = order.Legs && order.Legs.length > 0 ? order.Legs[0] : null;
+            const symbol = leg ? (leg.Symbol || leg.symbol || 'N/A') : (order.Symbol || order.symbol || 'N/A');
+            return { ...order, _extractedSymbol: symbol };
+          });
+          
           if (symbolFilter) {
-            filtered = filtered.filter(o => (o.Symbol || o.symbol || '').toUpperCase().includes(symbolFilter));
+            filtered = filtered.filter(o => (o._extractedSymbol || '').toUpperCase().includes(symbolFilter));
           }
           if (sideFilter) {
             filtered = filtered.filter(o => {
@@ -1318,6 +1324,28 @@ const ordersPageContent = `
             filtered = filtered.filter(o => (o.OrderType || o.order_type || '') === orderTypeFilter);
           }
           
+          // Sort orders: grouped orders together, then by group name, then by opened time
+          filtered.sort((a, b) => {
+            const groupA = (a.GroupName || a.group_name || '').toLowerCase();
+            const groupB = (b.GroupName || b.group_name || '').toLowerCase();
+            
+            // If both have groups, sort by group name
+            if (groupA && groupB) {
+              if (groupA !== groupB) {
+                return groupA.localeCompare(groupB);
+              }
+            } else if (groupA && !groupB) {
+              return -1; // Grouped orders first
+            } else if (!groupA && groupB) {
+              return 1; // Non-grouped orders after
+            }
+            
+            // Within same group (or both ungrouped), sort by opened time
+            const timeA = a.OpenedDateTime || a.opened_date_time || a.OpenedAt || a.opened_at || '';
+            const timeB = b.OpenedDateTime || b.opened_date_time || b.OpenedAt || b.opened_at || '';
+            return timeB.localeCompare(timeA); // Most recent first
+          });
+          
           // Update status summary
           updateStatusSummary(filtered);
           
@@ -1328,10 +1356,11 @@ const ordersPageContent = `
           }
           
           let html = '';
-          filtered.forEach(order => {
+          let lastGroupName = null;
+          filtered.forEach((order, index) => {
             const orderId = order.OrderID || order.order_id || 'N/A';
             const accountId = order._accountId || order.AccountID || order.account_id || 'N/A';
-            const symbol = order.Symbol || order.symbol || 'N/A';
+            const symbol = order._extractedSymbol || 'N/A';
             const orderType = order.OrderType || order.order_type || 'N/A';
             const status = order.Status || order.status || 'N/A';
             const statusDesc = order.StatusDescription || order.status_description || status;
@@ -1374,16 +1403,25 @@ const ordersPageContent = `
               cancelBtn = '<button class="cancel-btn" onclick="cancelOrder(\'' + escapeHtml(orderId) + '\', \'' + escapeHtml(symbol) + '\')">Cancel</button>';
             }
             
-            // Group badge
-            let groupBadge = '';
-            if (groupName) {
-              groupBadge = '<span class="group-badge" title="Group: ' + escapeHtml(groupName) + '">' + escapeHtml(groupName) + '</span>';
+            // Group header row (if this is the first order in a new group)
+            let groupHeader = '';
+            let rowClass = '';
+            if (groupName && groupName !== lastGroupName) {
+              groupHeader = '<tr class="group-header-row"><td colspan="14" style="background: rgba(108,123,255,0.15); border-left: 3px solid var(--accent); padding: 0.75rem 1rem; font-weight: 600; color: var(--accent);">' +
+                '<span class="group-badge" style="font-size: 0.9rem;">Group: ' + escapeHtml(groupName) + '</span>' +
+                '</td></tr>';
+              rowClass = 'group-member-row';
+              lastGroupName = groupName;
+            } else if (!groupName && lastGroupName) {
+              // Transition from grouped to ungrouped
+              lastGroupName = null;
             }
             
-            html += '<tr>' +
+            html += groupHeader;
+            html += '<tr class="' + rowClass + '" data-group="' + escapeHtml(groupName) + '">' +
               '<td><code>' + escapeHtml(orderId) + '</code></td>' +
               '<td>' + escapeHtml(accountId) + '</td>' +
-              '<td><code>' + escapeHtml(symbol) + '</code>' + (groupBadge ? '<br>' + groupBadge : '') + '</td>' +
+              '<td><code>' + escapeHtml(symbol) + '</code></td>' +
               '<td>' + escapeHtml(orderType) + '</td>' +
               '<td>' + escapeHtml(side) + '</td>' +
               '<td>' + statusBadge + '</td>' +
@@ -1568,6 +1606,23 @@ const ordersPageContent = `
       .cancel-btn:hover {
         background: rgba(255,107,138,.25);
         border-color: var(--danger);
+      }
+      .group-header-row {
+        border-top: 2px solid rgba(108,123,255,0.3);
+      }
+      .group-member-row {
+        border-left: 3px solid rgba(108,123,255,0.2);
+        background: rgba(108,123,255,0.03);
+      }
+      .group-member-row:hover {
+        background: rgba(108,123,255,0.1);
+      }
+      tr[data-group=""] {
+        border-left: none;
+        background: transparent;
+      }
+      tr[data-group=""]:hover {
+        background: rgba(108,123,255,.08);
       }
     </style>
 `
