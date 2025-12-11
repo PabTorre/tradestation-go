@@ -1099,3 +1099,48 @@ func (api *API) GetOptionSpreadTypes() ([]*OptionSpreadType, error) {
 
 	return spreadTypes, nil
 }
+
+// GetOptionExpirationsRaw returns the raw TradeStation API response for option expirations
+func (api *API) GetOptionExpirationsRaw(underlying string) ([]byte, error) {
+	api.CheckAuth()
+	resp, err := api.client.R().Get(fmt.Sprintf("/marketdata/options/expirations/%s", underlying))
+	if err != nil {
+		log.Error().Err(err).Str("Underlying", underlying).Msg("option expirations request failed")
+		return nil, err
+	}
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Str("Underlying", underlying).Msg("invalid response from /marketdata/options/expirations")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+	return resp.Body(), nil
+}
+
+// GetOptionStrikesRaw returns the raw TradeStation API response for option strikes
+func (api *API) GetOptionStrikesRaw(underlying string) ([]byte, error) {
+	api.CheckAuth()
+	resp, err := api.client.R().Get(fmt.Sprintf("/marketdata/options/strikes/%s", underlying))
+	if err != nil {
+		log.Error().Err(err).Str("Underlying", underlying).Msg("option strikes request failed")
+		return nil, err
+	}
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Str("Underlying", underlying).Msg("invalid response from /marketdata/options/strikes")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+	return resp.Body(), nil
+}
+
+// GetOptionSpreadTypesRaw returns the raw TradeStation API response for option spread types
+func (api *API) GetOptionSpreadTypesRaw() ([]byte, error) {
+	api.CheckAuth()
+	resp, err := api.client.R().Get("/marketdata/options/spreadtypes")
+	if err != nil {
+		log.Error().Err(err).Msg("option spread types request failed")
+		return nil, err
+	}
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Msg("invalid response from /marketdata/options/spreadtypes")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+	return resp.Body(), nil
+}

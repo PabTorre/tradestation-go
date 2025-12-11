@@ -954,20 +954,18 @@ paths:
             example: AAPL
       responses:
         '200':
-          description: Option expiration dates
+          description: Option expiration dates in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation Expirations response format
                 properties:
-                  underlying:
-                    type: string
-                  expirations:
+                  Expirations:
                     type: array
+                    description: Array of expiration dates
                     items:
-                      $ref: '#/components/schemas/OptionExpiration'
-                  count:
-                    type: integer
+                      $ref: '#/components/schemas/OptionExpirationDetail'
         '400':
           description: Missing or invalid underlying parameter
         '500':
@@ -990,20 +988,24 @@ paths:
             example: AAPL
       responses:
         '200':
-          description: Option strike prices
+          description: Option strike prices in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation Strikes response format
                 properties:
-                  underlying:
+                  SpreadType:
                     type: string
-                  strikes:
+                    description: Name of the spread type for these strikes
+                  Strikes:
                     type: array
+                    description: Array of strike price arrays (each inner array represents strikes for a single spread)
                     items:
-                      $ref: '#/components/schemas/OptionStrike'
-                  count:
-                    type: integer
+                      type: array
+                      items:
+                        type: string
+                        description: Strike price as string
         '400':
           description: Missing or invalid underlying parameter
         '500':
@@ -1018,18 +1020,18 @@ paths:
         - Options
       responses:
         '200':
-          description: Option spread types
+          description: Option spread types in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation SpreadTypes response format
                 properties:
-                  spread_types:
+                  SpreadTypes:
                     type: array
+                    description: Array of spread types
                     items:
-                      $ref: '#/components/schemas/OptionSpreadType'
-                  count:
-                    type: integer
+                      $ref: '#/components/schemas/OptionSpreadTypeDetail'
         '500':
           description: Internal server error
 
@@ -1618,13 +1620,29 @@ components:
 
     OptionExpiration:
       type: object
+      description: Basic option expiration (deprecated, use OptionExpirationDetail)
       properties:
         ExpirationDate:
           type: string
           format: date-time
 
+    OptionExpirationDetail:
+      type: object
+      description: TradeStation option expiration detail
+      properties:
+        Date:
+          type: string
+          format: date-time
+          description: "Timestamp represented as an RFC3339 formatted date, a profile of the ISO 8601 date standard. E.g. `2021-12-17T00:00:00Z`."
+          example: "2021-12-17T00:00:00Z"
+        Type:
+          type: string
+          description: "Expiration Type, e.g. `Weekly`, `Monthly`, `Quarterly`, `EOM`, or `Other`."
+          example: "Monthly"
+
     OptionStrike:
       type: object
+      description: Basic option strike (deprecated, TradeStation returns strikes as string arrays)
       properties:
         StrikePrice:
           type: number
@@ -1632,6 +1650,7 @@ components:
 
     OptionSpreadType:
       type: object
+      description: Basic option spread type (deprecated, use OptionSpreadTypeDetail)
       properties:
         SpreadType:
           type: string
@@ -1641,6 +1660,21 @@ components:
           type: integer
         MaxExpirations:
           type: integer
+
+    OptionSpreadTypeDetail:
+      type: object
+      description: TradeStation option spread type detail
+      properties:
+        Name:
+          type: string
+          description: Name of the spread type
+          example: "Single"
+        StrikeInterval:
+          type: boolean
+          description: "A true value indicates the spread type is comprised of multiple strike prices. If this is the case, the `strikeInterval` parameter can be used with the Get Option Chain and Get Option Strikes endpoints to specify the interval between the strikes of a spread."
+        ExpirationInterval:
+          type: boolean
+          description: Indicates whether this spread type uses multiple expirations
 
 tags:
   - name: Health

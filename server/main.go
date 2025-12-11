@@ -962,18 +962,15 @@ func main() {
 			return
 		}
 		
-		expirations, err := client.GetOptionExpirations(underlying)
+		// Return raw TradeStation format
+		rawResp, err := client.api.GetOptionExpirationsRaw(underlying)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option expirations: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"underlying": underlying,
-			"expirations": expirations,
-			"count":      len(expirations),
-		})
+		w.Write(rawResp)
 	})
 	
 	// GET /api/v1/marketdata/options/strikes/{underlying} - Get option strikes
@@ -989,18 +986,15 @@ func main() {
 			return
 		}
 		
-		strikes, err := client.GetOptionStrikes(underlying)
+		// Return raw TradeStation format
+		rawResp, err := client.api.GetOptionStrikesRaw(underlying)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option strikes: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"underlying": underlying,
-			"strikes":    strikes,
-			"count":     len(strikes),
-		})
+		w.Write(rawResp)
 	})
 	
 	// GET /api/v1/marketdata/options/spreadtypes - Get option spread types
@@ -1010,17 +1004,15 @@ func main() {
 			return
 		}
 		
-		spreadTypes, err := client.GetOptionSpreadTypes()
+		// Return raw TradeStation format
+		rawResp, err := client.api.GetOptionSpreadTypesRaw()
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option spread types: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"spread_types": spreadTypes,
-			"count":        len(spreadTypes),
-		})
+		w.Write(rawResp)
 	})
 	
 	// Streaming endpoints (SSE)
