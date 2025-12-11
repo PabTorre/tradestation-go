@@ -963,7 +963,7 @@ func main() {
 		}
 		
 		// Return raw TradeStation format
-		rawResp, err := client.api.GetOptionExpirationsRaw(underlying)
+		rawResp, err := client.GetOptionExpirationsRaw(underlying)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option expirations: %v"}`, err), http.StatusInternalServerError)
 			return
@@ -987,7 +987,7 @@ func main() {
 		}
 		
 		// Return raw TradeStation format
-		rawResp, err := client.api.GetOptionStrikesRaw(underlying)
+		rawResp, err := client.GetOptionStrikesRaw(underlying)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option strikes: %v"}`, err), http.StatusInternalServerError)
 			return
@@ -1005,7 +1005,7 @@ func main() {
 		}
 		
 		// Return raw TradeStation format
-		rawResp, err := client.api.GetOptionSpreadTypesRaw()
+		rawResp, err := client.GetOptionSpreadTypesRaw()
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option spread types: %v"}`, err), http.StatusInternalServerError)
 			return

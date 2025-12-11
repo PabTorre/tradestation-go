@@ -846,6 +846,21 @@ func (c *Client) GetSymbolsRaw(symbols []string) ([]byte, error) {
 	return c.api.GetSymbolsRaw(symbols)
 }
 
+// GetOptionExpirationsRaw returns the raw TradeStation API response for option expirations
+func (c *Client) GetOptionExpirationsRaw(underlying string) ([]byte, error) {
+	return c.api.GetOptionExpirationsRaw(underlying)
+}
+
+// GetOptionStrikesRaw returns the raw TradeStation API response for option strikes
+func (c *Client) GetOptionStrikesRaw(underlying string) ([]byte, error) {
+	return c.api.GetOptionStrikesRaw(underlying)
+}
+
+// GetOptionSpreadTypesRaw returns the raw TradeStation API response for option spread types
+func (c *Client) GetOptionSpreadTypesRaw() ([]byte, error) {
+	return c.api.GetOptionSpreadTypesRaw()
+}
+
 // GetOptionExpirations retrieves available expiration dates for an underlying symbol
 func (c *Client) GetOptionExpirations(underlying string) ([]*OptionExpiration, error) {
 	if c.api == nil {
