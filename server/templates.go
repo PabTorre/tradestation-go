@@ -2120,10 +2120,19 @@ const marketDataPageContent = `
                   scales: {
                     x: { 
                       type: 'category',
-                      ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
+                      ticks: { 
+                        color: '#8b93b7', 
+                        maxRotation: 45, 
+                        minRotation: 45,
+                        maxTicksLimit: 20 // Limit number of labels to avoid crowding
+                      },
                       grid: { color: 'rgba(255,255,255,0.08)' }
                     },
                     y: yAxisConfig
+                  },
+                  interaction: {
+                    intersect: false,
+                    mode: 'index'
                   }
                 }
               });
