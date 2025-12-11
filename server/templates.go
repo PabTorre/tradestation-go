@@ -2369,13 +2369,16 @@ const marketDataPageContent = `
           if (spreadTypes.length === 0) {
             html += '<p class="muted">No spread types found</p>';
           } else {
-            html += '<table><thead><tr><th>Spread Type</th><th>Description</th><th>Num Legs</th><th>Max Expirations</th></tr></thead><tbody>';
+            html += '<table><thead><tr><th>Name</th><th>Strike Interval</th><th>Expiration Interval</th></tr></thead><tbody>';
             spreadTypes.forEach(st => {
+              // TradeStation format: {"Name": "...", "StrikeInterval": bool, "ExpirationInterval": bool}
+              const name = st.Name || st.SpreadType || st.spread_type || 'N/A';
+              const strikeInterval = st.StrikeInterval !== undefined ? st.StrikeInterval : (st.strike_interval !== undefined ? st.strike_interval : false);
+              const expirationInterval = st.ExpirationInterval !== undefined ? st.ExpirationInterval : (st.expiration_interval !== undefined ? st.expiration_interval : false);
               html += '<tr>' +
-                '<td><code>' + escapeHtml(String(st.SpreadType || st.spread_type || 'N/A')) + '</code></td>' +
-                '<td>' + escapeHtml(String(st.Description || st.description || '—')) + '</td>' +
-                '<td>' + escapeHtml(String(st.NumLegs || st.num_legs || '—')) + '</td>' +
-                '<td>' + escapeHtml(String(st.MaxExpirations || st.max_expirations || '—')) + '</td>' +
+                '<td><code>' + escapeHtml(String(name)) + '</code></td>' +
+                '<td>' + (strikeInterval ? 'Yes' : 'No') + '</td>' +
+                '<td>' + (expirationInterval ? 'Yes' : 'No') + '</td>' +
               '</tr>';
             });
             html += '</tbody></table>';
