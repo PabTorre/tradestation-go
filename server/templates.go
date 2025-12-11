@@ -2072,8 +2072,10 @@ const marketDataPageContent = `
                       grid: { color: 'rgba(255,255,255,0.08)' }
                     },
                     y: { 
+                      type: 'linear',
                       ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
-                      grid: { color: 'rgba(255,255,255,0.08)' }
+                      grid: { color: 'rgba(255,255,255,0.08)' },
+                      beginAtZero: false
                     }
                   }
                 }
