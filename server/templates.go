@@ -1988,10 +1988,25 @@ const marketDataPageContent = `
           
           // TradeStation format: OHLC fields are strings, need to parse them
           const ohlcData = reversedBars.map(b => {
-            const open = parseFloat(b.Open || b.open || '0');
-            const high = parseFloat(b.High || b.high || '0');
-            const low = parseFloat(b.Low || b.low || '0');
-            const close = parseFloat(b.Close || b.close || '0');
+            // TradeStation returns OHLC as strings, parse them
+            const openStr = b.Open || b.open || '0';
+            const highStr = b.High || b.high || '0';
+            const lowStr = b.Low || b.low || '0';
+            const closeStr = b.Close || b.close || '0';
+            
+            const open = parseFloat(openStr);
+            const high = parseFloat(highStr);
+            const low = parseFloat(lowStr);
+            const close = parseFloat(closeStr);
+            
+            // Debug first bar
+            if (reversedBars.indexOf(b) === 0) {
+              console.log('First bar data:', {
+                raw: { Open: b.Open, High: b.High, Low: b.Low, Close: b.Close },
+                parsed: { open, high, low, close }
+              });
+            }
+            
             return {
               x: parseBarTime(b).getTime(),
               o: isNaN(open) ? 0 : open,
@@ -2000,6 +2015,16 @@ const marketDataPageContent = `
               c: isNaN(close) ? 0 : close
             };
           });
+          
+          // Debug: Check if we have valid data
+          const validData = ohlcData.filter(d => d.o > 0 || d.h > 0 || d.l > 0 || d.c > 0);
+          console.log('Total bars:', ohlcData.length, 'Valid bars:', validData.length);
+          if (validData.length > 0) {
+            console.log('Price range:', {
+              min: Math.min(...validData.map(d => Math.min(d.o, d.h, d.l, d.c))),
+              max: Math.max(...validData.map(d => Math.max(d.o, d.h, d.l, d.c)))
+            });
+          }
           
           const volumes = reversedBars.map(b => {
             const vol = parseFloat(b.TotalVolume || b.total_volume || b.Volume || b.volume || '0');
