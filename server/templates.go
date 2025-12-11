@@ -1811,7 +1811,6 @@ const marketDataPageContent = `
         try {
           // chartjs-chart-financial auto-registers, but ensure it's loaded
           if (Chart.controllers && Chart.controllers.candlestick) {
-            console.log('Candlestick chart available');
           }
         } catch (e) {
           console.warn('Financial chart not available:', e);
