@@ -623,9 +623,10 @@ const accountsPageContent = `
                 '<table style="font-size: 0.85rem;"><thead><tr><th>Order ID</th><th>Symbol</th><th>Type</th><th>Side</th><th>Status</th><th>Qty</th><th>Price</th></tr></thead><tbody>' +
                 ordersData.slice(0, 10).map(order => {
                   const oid = order.OrderID || order.order_id || 'N/A';
-                  const sym = order.Symbol || order.symbol || 'N/A';
-                  const type = order.OrderType || order.order_type || 'N/A';
+                  // Extract symbol from first leg (like we do in orders page)
                   const leg = order.Legs && order.Legs.length > 0 ? order.Legs[0] : null;
+                  const sym = leg ? (leg.Symbol || leg.symbol || 'N/A') : (order.Symbol || order.symbol || 'N/A');
+                  const type = order.OrderType || order.order_type || 'N/A';
                   const side = leg ? (leg.BuyOrSell || leg.buy_or_sell || 'N/A') : 'N/A';
                   const status = order.Status || order.status || 'N/A';
                   const qty = leg ? (leg.QuantityOrdered || leg.quantity_ordered || 0) : 0;
@@ -2111,17 +2112,34 @@ const marketDataPageContent = `
             return;
           }
           
-          let html = '<table><thead><tr><th>Symbol</th><th>Description</th><th>Exchange</th><th>Category</th><th>SubCategory</th></tr></thead><tbody>';
+          let html = '<table><thead><tr><th>Symbol</th><th>Description</th><th>Exchange</th><th>Category</th><th>SubCategory</th><th>Additional Info</th></tr></thead><tbody>';
           symbolInfo.forEach(sym => {
+            // Build additional info from raw data or other fields
+            const additionalInfo = [];
+            const rawData = sym.RawData || sym.raw_data || {};
+            
+            // Check for common additional fields
+            const fieldsToCheck = ['Type', 'AssetType', 'Currency', 'Country', 'Sector', 'Industry', 'MarketCap', 'SharesOutstanding'];
+            fieldsToCheck.forEach(field => {
+              const val = rawData[field] || rawData[field.toLowerCase()] || sym[field] || sym[field.toLowerCase()];
+              if (val && val !== '—' && val !== 'N/A') {
+                additionalInfo.push(field + ': ' + String(val));
+              }
+            });
+            
+            const additionalStr = additionalInfo.length > 0 ? additionalInfo.join(', ') : '—';
+            
             html += '<tr>' +
               '<td><code>' + (sym.Symbol || sym.symbol || 'N/A') + '</code></td>' +
               '<td>' + (sym.Description || sym.description || '—') + '</td>' +
               '<td>' + (sym.Exchange || sym.exchange || '—') + '</td>' +
               '<td>' + (sym.Category || sym.category || '—') + '</td>' +
               '<td>' + (sym.SubCategory || sym.sub_category || '—') + '</td>' +
+              '<td style="font-size: 0.8rem; color: var(--muted);">' + escapeHtml(additionalStr) + '</td>' +
             '</tr>';
           });
           html += '</tbody></table>';
+          html += '<p style="margin-top: 1rem; font-size: 0.85rem; color: var(--muted);">Note: TradeStation API returns Symbol, Description, Exchange, Category, and SubCategory. Additional fields may vary by symbol type.</p>';
           resultsDiv.innerHTML = html;
         } catch (err) {
           resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
@@ -2283,23 +2301,56 @@ const marketDataPageContent = `
         quoteStreamEventSource.onmessage = (event) => {
           try {
             // Skip heartbeat messages
-            if (event.data.startsWith(':')) {
+            if (!event.data || event.data.startsWith(':')) {
               return;
             }
             
-            // Parse the data - GetQuotes returns a map {SYMBOL: QuoteData}
-            const data = JSON.parse(event.data);
+            // SSE format is "data: {json}\n\n" - EventSource automatically extracts the data part
+            // But we need to handle the JSON parsing carefully
+            let data;
+            try {
+              data = JSON.parse(event.data);
+            } catch (parseErr) {
+              // If direct parsing fails, the data might be malformed
+              // Try to clean it up - remove any leading/trailing whitespace or "data:" prefix
+              let cleanedData = event.data.trim();
+              if (cleanedData.startsWith('data:')) {
+                cleanedData = cleanedData.substring(5).trim();
+              }
+              try {
+                data = JSON.parse(cleanedData);
+              } catch (e2) {
+                // If still fails, log but don't show error to user (might be partial data)
+                console.warn('Could not parse stream data:', cleanedData.substring(0, 100), e2);
+                return;
+              }
+            }
             
             // Handle event messages
-            if (data.event) {
+            if (data && typeof data === 'object' && data.event) {
               if (data.event === 'connected') {
                 return; // Already handled in onopen
+              }
+              if (data.event === 'disconnected') {
+                statusText.textContent = 'Disconnected';
+                statusText.style.color = 'var(--muted)';
+                return;
               }
               return;
             }
             
-            // Handle quote data - it's a map {SYMBOL: QuoteData}
+            // Handle quote data - GetQuotes returns a map {SYMBOL: QuoteData}
+            if (!data || typeof data !== 'object' || Array.isArray(data)) {
+              // If it's an array, something went wrong - skip it
+              if (Array.isArray(data)) {
+                console.warn('Received array instead of map in stream:', data);
+                return;
+              }
+              return;
+            }
+            
             const time = new Date().toLocaleTimeString();
+            let hasValidQuotes = false;
             
             Object.keys(data).forEach(symbol => {
               const quote = data[symbol];
@@ -2316,6 +2367,7 @@ const marketDataPageContent = `
                 return; // Skip invalid entries
               }
               
+              hasValidQuotes = true;
               resultsDiv.innerHTML = '<div style="margin-bottom: 0.5rem; padding: 0.5rem; background: rgba(108,123,255,0.1); border-radius: 0.25rem;">' +
                 '<strong>' + symbol + '</strong> Last: $' + last.toFixed(2) + 
                 ' | Bid: $' + bid.toFixed(2) + ' | Ask: $' + ask.toFixed(2) +
@@ -2324,17 +2376,17 @@ const marketDataPageContent = `
                 '</div>' + resultsDiv.innerHTML;
             });
             
-            // Keep only last 50 messages
-            const messages = resultsDiv.querySelectorAll('div');
-            if (messages.length > 50) {
-              messages[messages.length - 1].remove();
+            // Only keep messages if we had valid quotes
+            if (hasValidQuotes) {
+              // Keep only last 50 messages
+              const messages = resultsDiv.querySelectorAll('div');
+              if (messages.length > 50) {
+                messages[messages.length - 1].remove();
+              }
             }
           } catch (err) {
-            console.error('Stream parse error:', err, 'Data:', event.data);
-            // Don't spam errors for heartbeat messages
-            if (!event.data.startsWith(':')) {
-              resultsDiv.innerHTML = '<div style="color: var(--danger);">Parse error: ' + escapeHtml(err.message) + '</div>' + resultsDiv.innerHTML;
-            }
+            // Silently handle errors - don't spam the UI
+            console.error('Stream parse error:', err, 'Data length:', event.data ? event.data.length : 0);
           }
         };
         

@@ -277,7 +277,7 @@ func (api *API) authenticate() {
 
 	api.setPendingAuthorization(stateKey, callbackURL)
 
-	scopes := []string{"openid", "profile", "MarketData", "ReadAccount", "Trade"}
+	scopes := []string{"openid", "profile", "MarketData", "ReadAccount", "Trade", "OptionSpreads"}
 	if viper.GetBool("auth.offline_access") {
 		scopes = append(scopes, "offline_access")
 	}

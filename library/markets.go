@@ -628,6 +628,7 @@ type Symbol struct {
 	Exchange    string
 	Category    string
 	SubCategory string
+	RawData     map[string]interface{} `json:"-"` // Store raw data for additional fields
 }
 
 // GetSymbols retrieves symbol information for the given symbols
@@ -704,6 +705,8 @@ func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 			if val, ok := symData["SubCategory"].(string); ok {
 				sym.SubCategory = val
 			}
+			// Store raw data for additional fields that might be available
+			sym.RawData = symData
 			mySymbols = append(mySymbols, sym)
 		}
 	}
