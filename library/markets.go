@@ -438,6 +438,67 @@ type Bar struct {
 	BarStatus       BarStatus
 }
 
+// GetBarsRaw retrieves raw bar data from TradeStation API
+func (api *API) GetBarsRaw(req GetBarsRequest) ([]byte, error) {
+	api.CheckAuth()
+
+	// Build URL with path parameter
+	url := fmt.Sprintf("/marketdata/barcharts/%s", req.Symbol)
+
+	// Build query parameters
+	params := make([]string, 0)
+
+	// Set default unit if not specified
+	if req.Unit == "" {
+		req.Unit = UNIT_DAILY // Default to Daily
+	}
+
+	// Interval handling
+	if req.Interval != "" {
+		params = append(params, fmt.Sprintf("interval=%s", string(req.Interval)))
+	} else if req.Unit == UNIT_MINUTE {
+		params = append(params, "interval=1")
+	} else {
+		params = append(params, "interval=1")
+	}
+
+	params = append(params, fmt.Sprintf("unit=%s", string(req.Unit)))
+
+	// BarsBack and FirstDate are mutually exclusive
+	if req.BarsBack != nil {
+		params = append(params, fmt.Sprintf("barsback=%d", *req.BarsBack))
+	} else if req.FirstDate != nil {
+		params = append(params, fmt.Sprintf("firstdate=%s", req.FirstDate.Format("2006-01-02T15:04:05Z")))
+	}
+
+	if req.LastDate != nil {
+		params = append(params, fmt.Sprintf("lastdate=%s", req.LastDate.Format("2006-01-02T15:04:05Z")))
+	}
+
+	if req.SessionTemplate != "" {
+		params = append(params, fmt.Sprintf("sessiontemplate=%s", string(req.SessionTemplate)))
+	}
+
+	if len(params) > 0 {
+		url += "?" + strings.Join(params, "&")
+	}
+
+	// Make request and return raw response
+	resp, err := api.client.R().Get(url)
+	if err != nil {
+		log.Error().Err(err).Str("Symbol", req.Symbol).Msg("bar request failed")
+		return nil, err
+	}
+
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Str("Symbol", req.Symbol).Str("URL", url).Msg("invalid response from /marketdata/barcharts")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+
+	// Return raw response body (TradeStation format: {"Bars": [...]})
+	return resp.Body(), nil
+}
+
 // GetBars retrieves historical bars for a symbol
 func (api *API) GetBars(req GetBarsRequest) ([]*Bar, error) {
 	api.CheckAuth()

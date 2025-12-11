@@ -909,18 +909,15 @@ func main() {
 			barsBack = &defaultBarsBack
 		}
 		
-		bars, err := client.GetHistoricalBars(symbol, interval, unit, barsBack, startDate, endDate)
+		// Return raw TradeStation format
+		rawResponse, err := client.GetBarsRaw(symbol, interval, unit, barsBack, startDate, endDate)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting bars: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"symbol": symbol,
-			"bars":   bars,
-			"count":  len(bars),
-		})
+		w.Write(rawResponse)
 	})
 	
 	// GET /api/v1/marketdata/symbols/{symbols} - Get symbol information (returns TradeStation format)

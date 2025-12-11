@@ -1887,7 +1887,8 @@ const marketDataPageContent = `
           }
           
           const data = await response.json();
-          const bars = data.bars || [];
+          // TradeStation format: {"Bars": [...]}
+          const bars = data.Bars || data.bars || [];
           
           if (bars.length === 0) {
             resultsDiv.innerHTML = '<p class="muted">No bars found</p>';
@@ -1956,13 +1957,13 @@ const marketDataPageContent = `
           
           const ohlcData = reversedBars.map(b => ({
             x: parseBarTime(b).getTime(),
-            o: b.Open || b.open || 0,
-            h: b.High || b.high || 0,
-            l: b.Low || b.low || 0,
-            c: b.Close || b.close || 0
+            o: parseFloat(b.Open || b.open || 0),
+            h: parseFloat(b.High || b.high || 0),
+            l: parseFloat(b.Low || b.low || 0),
+            c: parseFloat(b.Close || b.close || 0)
           }));
           
-          const volumes = reversedBars.map(b => b.TotalVolume || b.total_volume || b.Volume || b.volume || 0);
+          const volumes = reversedBars.map(b => parseFloat(b.TotalVolume || b.total_volume || b.Volume || b.volume || 0));
           
           // Try to use candlestick chart if available, otherwise fall back to line chart
           const hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
@@ -2059,21 +2060,55 @@ const marketDataPageContent = `
             });
           }
           
-          // Add data table
+          // Add data table with all TradeStation fields
           const tableDiv = document.createElement('div');
           tableDiv.style.marginTop = '1rem';
-          let tableHtml = '<table style="font-size: 0.85rem;"><thead><tr><th>Time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody>';
+          tableDiv.style.overflowX = 'auto';
+          let tableHtml = '<table style="font-size: 0.85rem; width: 100%;"><thead><tr>' +
+            '<th>Time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th>' +
+            '<th>Total Volume</th><th>Bar Status</th>' +
+            '<th>Up Ticks</th><th>Up Volume</th><th>Down Ticks</th><th>Down Volume</th>' +
+            '<th>Total Ticks</th><th>Unchanged Ticks</th><th>Unchanged Volume</th>' +
+            '<th>Open Interest</th><th>Is Realtime</th><th>End of History</th>' +
+            '</tr></thead><tbody>';
           bars.slice(0, 20).reverse().forEach(bar => {
             const date = parseBarTime(bar);
             const time = date.toLocaleString();
-            const volume = bar.TotalVolume || bar.total_volume || bar.Volume || bar.volume || 0;
+            const open = parseFloat(bar.Open || bar.open || 0);
+            const high = parseFloat(bar.High || bar.high || 0);
+            const low = parseFloat(bar.Low || bar.low || 0);
+            const close = parseFloat(bar.Close || bar.close || 0);
+            const totalVolume = bar.TotalVolume || bar.total_volume || bar.Volume || bar.volume || '0';
+            const barStatus = bar.BarStatus || bar.bar_status || bar.Status || bar.status || '—';
+            const upTicks = bar.UpTicks || bar.up_ticks || 0;
+            const upVolume = bar.UpVolume || bar.up_volume || 0;
+            const downTicks = bar.DownTicks || bar.down_ticks || 0;
+            const downVolume = bar.DownVolume || bar.down_volume || 0;
+            const totalTicks = bar.TotalTicks || bar.total_ticks || 0;
+            const unchangedTicks = bar.UnchangedTicks || bar.unchanged_ticks || 0;
+            const unchangedVolume = bar.UnchangedVolume || bar.unchanged_volume || 0;
+            const openInterest = bar.OpenInterest || bar.open_interest || '0';
+            const isRealtime = bar.IsRealtime || bar.is_realtime || false;
+            const isEndOfHistory = bar.IsEndOfHistory || bar.is_end_of_history || false;
+            
             tableHtml += '<tr>' +
               '<td>' + time + '</td>' +
-              '<td>$' + (bar.Open || bar.open || 0).toFixed(2) + '</td>' +
-              '<td>$' + (bar.High || bar.high || 0).toFixed(2) + '</td>' +
-              '<td>$' + (bar.Low || bar.low || 0).toFixed(2) + '</td>' +
-              '<td>$' + (bar.Close || bar.close || 0).toFixed(2) + '</td>' +
-              '<td>' + volume.toLocaleString() + '</td>' +
+              '<td>$' + open.toFixed(2) + '</td>' +
+              '<td>$' + high.toFixed(2) + '</td>' +
+              '<td>$' + low.toFixed(2) + '</td>' +
+              '<td>$' + close.toFixed(2) + '</td>' +
+              '<td>' + parseFloat(totalVolume).toLocaleString() + '</td>' +
+              '<td>' + escapeHtml(String(barStatus)) + '</td>' +
+              '<td>' + upTicks.toLocaleString() + '</td>' +
+              '<td>' + upVolume.toLocaleString() + '</td>' +
+              '<td>' + downTicks.toLocaleString() + '</td>' +
+              '<td>' + downVolume.toLocaleString() + '</td>' +
+              '<td>' + totalTicks.toLocaleString() + '</td>' +
+              '<td>' + unchangedTicks.toLocaleString() + '</td>' +
+              '<td>' + unchangedVolume.toLocaleString() + '</td>' +
+              '<td>' + parseFloat(openInterest).toLocaleString() + '</td>' +
+              '<td>' + (isRealtime ? 'Yes' : 'No') + '</td>' +
+              '<td>' + (isEndOfHistory ? 'Yes' : 'No') + '</td>' +
             '</tr>';
           });
           tableHtml += '</tbody></table>';
