@@ -622,13 +622,39 @@ func (api *API) GetIntradayBars(symbol string, interval BarInterval, barsBack in
 }
 
 // Symbol represents symbol information
+type PriceFormat struct {
+	Format         string
+	Decimals       string
+	Fraction       string
+	SubFraction    string
+	IncrementStyle string
+	Increment      string
+	PointValue     string
+}
+
+type QuantityFormat struct {
+	Format                string
+	Decimals              string
+	IncrementStyle        string
+	Increment             string
+	MinimumTradeQuantity string
+}
+
 type Symbol struct {
-	Symbol      string
-	Description string
-	Exchange    string
-	Category    string
-	SubCategory string
-	RawData     map[string]interface{} `json:"-"` // Store raw data for additional fields
+	Symbol         string
+	Description    string
+	Exchange       string
+	Category       string
+	SubCategory    string
+	AssetType      string
+	Country        string
+	Currency       string
+	Root           string
+	Underlying     string
+	FutureType     string
+	PriceFormat    *PriceFormat
+	QuantityFormat *QuantityFormat
+	RawData        map[string]interface{} `json:"-"` // Store raw data for additional fields
 }
 
 // GetSymbols retrieves symbol information for the given symbols
@@ -690,6 +716,8 @@ func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 				continue
 			}
 			sym := &Symbol{}
+			
+			// Basic fields
 			if val, ok := symData["Symbol"].(string); ok {
 				sym.Symbol = val
 			}
@@ -705,7 +733,74 @@ func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 			if val, ok := symData["SubCategory"].(string); ok {
 				sym.SubCategory = val
 			}
-			// Store raw data for additional fields that might be available
+			
+			// Additional fields from TradeStation API
+			if val, ok := symData["AssetType"].(string); ok {
+				sym.AssetType = val
+			}
+			if val, ok := symData["Country"].(string); ok {
+				sym.Country = val
+			}
+			if val, ok := symData["Currency"].(string); ok {
+				sym.Currency = val
+			}
+			if val, ok := symData["Root"].(string); ok {
+				sym.Root = val
+			}
+			if val, ok := symData["Underlying"].(string); ok {
+				sym.Underlying = val
+			}
+			if val, ok := symData["FutureType"].(string); ok {
+				sym.FutureType = val
+			}
+			
+			// Parse PriceFormat
+			if priceFormatData, ok := symData["PriceFormat"].(map[string]interface{}); ok {
+				sym.PriceFormat = &PriceFormat{}
+				if val, ok := priceFormatData["Format"].(string); ok {
+					sym.PriceFormat.Format = val
+				}
+				if val, ok := priceFormatData["Decimals"].(string); ok {
+					sym.PriceFormat.Decimals = val
+				}
+				if val, ok := priceFormatData["Fraction"].(string); ok {
+					sym.PriceFormat.Fraction = val
+				}
+				if val, ok := priceFormatData["SubFraction"].(string); ok {
+					sym.PriceFormat.SubFraction = val
+				}
+				if val, ok := priceFormatData["IncrementStyle"].(string); ok {
+					sym.PriceFormat.IncrementStyle = val
+				}
+				if val, ok := priceFormatData["Increment"].(string); ok {
+					sym.PriceFormat.Increment = val
+				}
+				if val, ok := priceFormatData["PointValue"].(string); ok {
+					sym.PriceFormat.PointValue = val
+				}
+			}
+			
+			// Parse QuantityFormat
+			if qtyFormatData, ok := symData["QuantityFormat"].(map[string]interface{}); ok {
+				sym.QuantityFormat = &QuantityFormat{}
+				if val, ok := qtyFormatData["Format"].(string); ok {
+					sym.QuantityFormat.Format = val
+				}
+				if val, ok := qtyFormatData["Decimals"].(string); ok {
+					sym.QuantityFormat.Decimals = val
+				}
+				if val, ok := qtyFormatData["IncrementStyle"].(string); ok {
+					sym.QuantityFormat.IncrementStyle = val
+				}
+				if val, ok := qtyFormatData["Increment"].(string); ok {
+					sym.QuantityFormat.Increment = val
+				}
+				if val, ok := qtyFormatData["MinimumTradeQuantity"].(string); ok {
+					sym.QuantityFormat.MinimumTradeQuantity = val
+				}
+			}
+			
+			// Store raw data for any additional fields
 			sym.RawData = symData
 			mySymbols = append(mySymbols, sym)
 		}

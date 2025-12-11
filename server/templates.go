@@ -2112,34 +2112,70 @@ const marketDataPageContent = `
             return;
           }
           
-          let html = '<table><thead><tr><th>Symbol</th><th>Description</th><th>Exchange</th><th>Category</th><th>SubCategory</th><th>Additional Info</th></tr></thead><tbody>';
+          let html = '<table style="font-size: 0.9rem;"><thead><tr><th>Symbol</th><th>Description</th><th>Asset Type</th><th>Exchange</th><th>Country</th><th>Currency</th><th>Root</th><th>Price Format</th><th>Quantity Format</th></tr></thead><tbody>';
           symbolInfo.forEach(sym => {
-            // Build additional info from raw data or other fields
-            const additionalInfo = [];
-            const rawData = sym.RawData || sym.raw_data || {};
+            const symbol = sym.Symbol || sym.symbol || 'N/A';
+            const desc = sym.Description || sym.description || '—';
+            const assetType = sym.AssetType || sym.asset_type || '—';
+            const exchange = sym.Exchange || sym.exchange || '—';
+            const country = sym.Country || sym.country || '—';
+            const currency = sym.Currency || sym.currency || '—';
+            const root = sym.Root || sym.root || '—';
             
-            // Check for common additional fields
-            const fieldsToCheck = ['Type', 'AssetType', 'Currency', 'Country', 'Sector', 'Industry', 'MarketCap', 'SharesOutstanding'];
-            fieldsToCheck.forEach(field => {
-              const val = rawData[field] || rawData[field.toLowerCase()] || sym[field] || sym[field.toLowerCase()];
-              if (val && val !== '—' && val !== 'N/A') {
-                additionalInfo.push(field + ': ' + String(val));
-              }
-            });
+            // Format PriceFormat info
+            let priceFormatStr = '—';
+            if (sym.PriceFormat || sym.price_format) {
+              const pf = sym.PriceFormat || sym.price_format;
+              const parts = [];
+              if (pf.Format) parts.push('Format: ' + pf.Format);
+              if (pf.Decimals) parts.push('Decimals: ' + pf.Decimals);
+              if (pf.Fraction) parts.push('Fraction: ' + pf.Fraction);
+              if (pf.SubFraction) parts.push('SubFraction: ' + pf.SubFraction);
+              if (pf.Increment) parts.push('Increment: ' + pf.Increment);
+              if (pf.PointValue) parts.push('PointValue: ' + pf.PointValue);
+              priceFormatStr = parts.length > 0 ? parts.join(', ') : '—';
+            }
             
-            const additionalStr = additionalInfo.length > 0 ? additionalInfo.join(', ') : '—';
+            // Format QuantityFormat info
+            let qtyFormatStr = '—';
+            if (sym.QuantityFormat || sym.quantity_format) {
+              const qf = sym.QuantityFormat || sym.quantity_format;
+              const parts = [];
+              if (qf.Format) parts.push('Format: ' + qf.Format);
+              if (qf.Decimals) parts.push('Decimals: ' + qf.Decimals);
+              if (qf.Increment) parts.push('Increment: ' + qf.Increment);
+              if (qf.MinimumTradeQuantity) parts.push('MinQty: ' + qf.MinimumTradeQuantity);
+              qtyFormatStr = parts.length > 0 ? parts.join(', ') : '—';
+            }
             
             html += '<tr>' +
-              '<td><code>' + (sym.Symbol || sym.symbol || 'N/A') + '</code></td>' +
-              '<td>' + (sym.Description || sym.description || '—') + '</td>' +
-              '<td>' + (sym.Exchange || sym.exchange || '—') + '</td>' +
-              '<td>' + (sym.Category || sym.category || '—') + '</td>' +
-              '<td>' + (sym.SubCategory || sym.sub_category || '—') + '</td>' +
-              '<td style="font-size: 0.8rem; color: var(--muted);">' + escapeHtml(additionalStr) + '</td>' +
+              '<td><code>' + escapeHtml(symbol) + '</code></td>' +
+              '<td>' + escapeHtml(desc) + '</td>' +
+              '<td>' + escapeHtml(assetType) + '</td>' +
+              '<td>' + escapeHtml(exchange) + '</td>' +
+              '<td>' + escapeHtml(country) + '</td>' +
+              '<td>' + escapeHtml(currency) + '</td>' +
+              '<td>' + escapeHtml(root) + '</td>' +
+              '<td style="font-size: 0.8rem; color: var(--muted);">' + escapeHtml(priceFormatStr) + '</td>' +
+              '<td style="font-size: 0.8rem; color: var(--muted);">' + escapeHtml(qtyFormatStr) + '</td>' +
             '</tr>';
+            
+            // Add row for futures-specific info if applicable
+            if (assetType === 'FUTURE' || sym.FutureType || sym.future_type || sym.Underlying || sym.underlying) {
+              const futureType = sym.FutureType || sym.future_type || '—';
+              const underlying = sym.Underlying || sym.underlying || '—';
+              if (futureType !== '—' || underlying !== '—') {
+                html += '<tr style="background: rgba(108,123,255,0.05);">' +
+                  '<td colspan="2" style="font-size: 0.8rem; color: var(--muted);"><em>Future Details:</em></td>' +
+                  '<td colspan="7" style="font-size: 0.8rem; color: var(--muted);">' +
+                  (futureType !== '—' ? 'Type: ' + escapeHtml(futureType) : '') +
+                  (underlying !== '—' ? (futureType !== '—' ? ' | ' : '') + 'Underlying: ' + escapeHtml(underlying) : '') +
+                  '</td>' +
+                '</tr>';
+              }
+            }
           });
           html += '</tbody></table>';
-          html += '<p style="margin-top: 1rem; font-size: 0.85rem; color: var(--muted);">Note: TradeStation API returns Symbol, Description, Exchange, Category, and SubCategory. Additional fields may vary by symbol type.</p>';
           resultsDiv.innerHTML = html;
         } catch (err) {
           resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: ' + escapeHtml(err.message) + '</p>';
