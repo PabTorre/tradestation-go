@@ -268,7 +268,7 @@ paths:
           example: SIM2219235M
       responses:
         '200':
-          description: A list of positions.
+          description: "Array of positions (Note: TradeStation format is {\"Positions\": [...], \"Errors\": []}, but we return array directly for convenience)"
           content:
             application/json:
               schema:
@@ -342,7 +342,7 @@ paths:
           example: FILLED
       responses:
         '200':
-          description: A list of orders.
+          description: Array of orders (Note: TradeStation format is {"Orders": [...], "Errors": []}, but we return array directly for convenience)
           content:
             application/json:
               schema:
@@ -876,20 +876,18 @@ paths:
             format: date
       responses:
         '200':
-          description: Historical bars for the symbol
+          description: Historical bars in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation Bars response format
                 properties:
-                  symbol:
-                    type: string
-                  bars:
+                  Bars:
                     type: array
+                    description: Array of bar/candle data
                     items:
                       $ref: '#/components/schemas/Bar'
-                  count:
-                    type: integer
         '400':
           description: Missing or invalid symbol parameter
         '500':
@@ -912,18 +910,28 @@ paths:
             example: MSFT,AAPL,GOOG
       responses:
         '200':
-          description: Symbol information
+          description: Symbol information in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation SymbolDetailsResponse format
                 properties:
-                  symbols:
+                  Symbols:
                     type: array
+                    description: Array of symbol details
                     items:
-                      $ref: '#/components/schemas/Symbol'
-                  count:
-                    type: integer
+                      $ref: '#/components/schemas/SymbolDetail'
+                  Errors:
+                    type: array
+                    description: Array of errors (if any)
+                    items:
+                      type: object
+                      properties:
+                        Symbol:
+                          type: string
+                        Error:
+                          type: string
         '400':
           description: Missing or invalid symbols parameter
         '500':
@@ -1422,33 +1430,77 @@ components:
 
     Bar:
       type: object
+      description: TradeStation bar/candle data
       properties:
         High:
-          type: number
-          format: float
+          type: string
+          description: High price (string format from TradeStation)
+          example: "218.32"
         Low:
-          type: number
-          format: float
+          type: string
+          description: Low price (string format from TradeStation)
+          example: "212.42"
         Open:
-          type: number
-          format: float
+          type: string
+          description: Open price (string format from TradeStation)
+          example: "214.02"
         Close:
-          type: number
-          format: float
+          type: string
+          description: Close price (string format from TradeStation)
+          example: "216.39"
         TimeStamp:
           type: string
           format: date-time
+          description: Bar timestamp in ISO 8601 format
+          example: "2020-11-04T21:00:00Z"
         TotalVolume:
+          type: string
+          description: Total volume (string format from TradeStation)
+          example: "42311777"
+        DownTicks:
           type: integer
+          description: Number of down ticks
+        DownVolume:
+          type: integer
+          description: Volume of down ticks
+        OpenInterest:
+          type: string
+          description: Open interest (string format from TradeStation)
+          example: "0"
         IsRealtime:
           type: boolean
+          description: Whether this is real-time data
         IsEndOfHistory:
           type: boolean
+          description: Whether this is the end of historical data
+        TotalTicks:
+          type: integer
+          description: Total number of ticks
+        UnchangedTicks:
+          type: integer
+          description: Number of unchanged ticks
+        UnchangedVolume:
+          type: integer
+          description: Volume of unchanged ticks
+        UpTicks:
+          type: integer
+          description: Number of up ticks
+        UpVolume:
+          type: integer
+          description: Volume of up ticks
+        Epoch:
+          type: integer
+          format: int64
+          description: Timestamp in milliseconds since epoch
+          example: 1604523600000
         BarStatus:
           type: string
+          description: Bar status (e.g., "Open", "Closed")
+          example: "Closed"
 
     Symbol:
       type: object
+      description: Basic symbol information (deprecated, use SymbolDetail)
       properties:
         Symbol:
           type: string
@@ -1460,6 +1512,109 @@ components:
           type: string
         SubCategory:
           type: string
+
+    SymbolDetail:
+      type: object
+      description: TradeStation symbol detail information
+      properties:
+        Symbol:
+          type: string
+          description: Trading symbol
+          example: "MSFT"
+        Description:
+          type: string
+          description: Symbol description
+          example: "Microsoft Corp"
+        Exchange:
+          type: string
+          description: Exchange where symbol trades
+          example: "NASDAQ"
+        AssetType:
+          type: string
+          description: Asset type (e.g., STOCK, FUTURE, OPTION)
+          example: "STOCK"
+        Country:
+          type: string
+          description: Country of origin
+          example: "United States"
+        Currency:
+          type: string
+          description: Trading currency
+          example: "USD"
+        Root:
+          type: string
+          description: Root symbol
+          example: "MSFT"
+        Underlying:
+          type: string
+          description: Underlying symbol (for futures/options)
+          example: "CH21"
+        FutureType:
+          type: string
+          description: Future type (for futures)
+          example: "Electronic"
+        PriceFormat:
+          $ref: '#/components/schemas/PriceFormat'
+        QuantityFormat:
+          $ref: '#/components/schemas/QuantityFormat'
+
+    PriceFormat:
+      type: object
+      description: Price format specification
+      properties:
+        Format:
+          type: string
+          description: Format type (Decimal, Fraction, SubFraction)
+          example: "Decimal"
+        Decimals:
+          type: string
+          description: Number of decimal places
+          example: "2"
+        Fraction:
+          type: string
+          description: Fraction denominator (for Fraction format)
+          example: "8"
+        SubFraction:
+          type: string
+          description: Sub-fraction denominator (for SubFraction format)
+          example: "4"
+        IncrementStyle:
+          type: string
+          description: Increment style
+          example: "Simple"
+        Increment:
+          type: string
+          description: Price increment
+          example: "0.01"
+        PointValue:
+          type: string
+          description: Point value
+          example: "1"
+
+    QuantityFormat:
+      type: object
+      description: Quantity format specification
+      properties:
+        Format:
+          type: string
+          description: Format type (Decimal)
+          example: "Decimal"
+        Decimals:
+          type: string
+          description: Number of decimal places
+          example: "0"
+        IncrementStyle:
+          type: string
+          description: Increment style
+          example: "Simple"
+        Increment:
+          type: string
+          description: Quantity increment
+          example: "1"
+        MinimumTradeQuantity:
+          type: string
+          description: Minimum trade quantity
+          example: "1"
 
     OptionExpiration:
       type: object
