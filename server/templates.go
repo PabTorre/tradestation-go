@@ -1957,8 +1957,6 @@ const marketDataPageContent = `
             return;
           }
           
-          console.log('Canvas element found:', ctx);
-          console.log('Canvas dimensions:', { width: ctx.width, height: ctx.height, clientWidth: ctx.clientWidth, clientHeight: ctx.clientHeight });
           
           // Parse dates properly - handle TradeStation format (TimeStamp as ISO string or Epoch as number)
           const parseBarTime = (bar) => {
@@ -2006,14 +2004,6 @@ const marketDataPageContent = `
             const low = parseFloat(lowStr);
             const close = parseFloat(closeStr);
             
-            // Debug first bar
-            if (reversedBars.indexOf(b) === 0) {
-              console.log('First bar data:', {
-                raw: { Open: b.Open, High: b.High, Low: b.Low, Close: b.Close },
-                parsed: { open, high, low, close }
-              });
-            }
-            
             return {
               x: parseBarTime(b).getTime(),
               o: isNaN(open) ? 0 : open,
@@ -2023,20 +2013,17 @@ const marketDataPageContent = `
             };
           });
           
-          // Debug: Check if we have valid data
+          // Check if we have valid data
           const validData = ohlcData.filter(d => d.o > 0 || d.h > 0 || d.l > 0 || d.c > 0);
-          console.log('Total bars:', ohlcData.length, 'Valid bars:', validData.length);
           let minPrice = 0;
           let maxPrice = 0;
           if (validData.length > 0) {
             const allPrices = validData.flatMap(d => [d.o, d.h, d.l, d.c]);
             minPrice = Math.min(...allPrices);
             maxPrice = Math.max(...allPrices);
-            console.log('Price range:', { min: minPrice, max: maxPrice });
           } else {
-            console.warn('No valid price data found! All values are 0 or NaN');
-            console.log('Sample raw bar:', reversedBars[0]);
-            console.log('Sample parsed ohlcData:', ohlcData[0]);
+            console.error('No valid price data found!');
+            return;
           }
           
           const volumes = reversedBars.map(b => {
