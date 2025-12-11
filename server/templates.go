@@ -2019,10 +2019,12 @@ const marketDataPageContent = `
           // Debug: Check if we have valid data
           const validData = ohlcData.filter(d => d.o > 0 || d.h > 0 || d.l > 0 || d.c > 0);
           console.log('Total bars:', ohlcData.length, 'Valid bars:', validData.length);
+          let minPrice = 0;
+          let maxPrice = 0;
           if (validData.length > 0) {
             const allPrices = validData.flatMap(d => [d.o, d.h, d.l, d.c]);
-            const minPrice = Math.min(...allPrices);
-            const maxPrice = Math.max(...allPrices);
+            minPrice = Math.min(...allPrices);
+            maxPrice = Math.max(...allPrices);
             console.log('Price range:', { min: minPrice, max: maxPrice });
           } else {
             console.warn('No valid price data found! All values are 0 or NaN');
@@ -2059,6 +2061,21 @@ const marketDataPageContent = `
             })));
             
             try {
+              // Build y-axis config with price range if we have valid data
+              const yAxisConfig = {
+                type: 'linear',
+                ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
+                grid: { color: 'rgba(255,255,255,0.08)' },
+                beginAtZero: false
+              };
+              
+              if (minPrice > 0 && maxPrice > 0) {
+                const range = maxPrice - minPrice;
+                yAxisConfig.suggestedMin = Math.max(0, minPrice - range * 0.1);
+                yAxisConfig.suggestedMax = maxPrice + range * 0.1;
+                console.log('Setting y-axis range:', { suggestedMin: yAxisConfig.suggestedMin, suggestedMax: yAxisConfig.suggestedMax });
+              }
+              
               barsChart = new Chart(ctx, {
                 type: 'candlestick',
                 data: {
@@ -2081,12 +2098,7 @@ const marketDataPageContent = `
                       ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
                       grid: { color: 'rgba(255,255,255,0.08)' }
                     },
-                    y: { 
-                      type: 'linear',
-                      ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
-                      grid: { color: 'rgba(255,255,255,0.08)' },
-                      beginAtZero: false
-                    }
+                    y: yAxisConfig
                   }
                 }
               });
