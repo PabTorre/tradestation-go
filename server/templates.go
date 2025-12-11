@@ -2256,7 +2256,8 @@ const marketDataPageContent = `
           }
           
           const data = await response.json();
-          const expirations = data.expirations || [];
+          // TradeStation format: {"Expirations": [...]}
+          const expirations = data.Expirations || data.expirations || [];
           
           let html = '<h3>Expirations for ' + underlying + '</h3>';
           if (expirations.length === 0) {
@@ -2264,8 +2265,13 @@ const marketDataPageContent = `
           } else {
             html += '<ul style="list-style: none; padding: 0;">';
             expirations.forEach(exp => {
-              const date = exp.ExpirationDate || exp.expiration_date || 'N/A';
-              html += '<li style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; margin-bottom: 0.5rem;">' + escapeHtml(String(date)) + '</li>';
+              // TradeStation format: {"Date": "...", "Type": "..."}
+              const date = exp.Date || exp.ExpirationDate || exp.expiration_date || 'N/A';
+              const type = exp.Type || exp.type || '';
+              const dateStr = typeof date === 'string' ? date : (date.toISOString ? date.toISOString() : String(date));
+              html += '<li style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; margin-bottom: 0.5rem;">' + 
+                      escapeHtml(dateStr) + (type ? ' <span style="color: var(--muted); font-size: 0.85rem;">(' + escapeHtml(type) + ')</span>' : '') + 
+                      '</li>';
             });
             html += '</ul>';
           }
@@ -2299,16 +2305,36 @@ const marketDataPageContent = `
           }
           
           const data = await response.json();
-          const strikes = data.strikes || [];
+          // TradeStation format: {"SpreadType": "...", "Strikes": [[...]]}
+          const spreadType = data.SpreadType || data.spread_type || '';
+          const strikes = data.Strikes || data.strikes || [];
           
-          let html = '<h3>Strikes for ' + underlying + '</h3>';
+          let html = '<h3>Strikes for ' + underlying;
+          if (spreadType) {
+            html += ' <span style="color: var(--muted); font-size: 0.9rem;">(' + escapeHtml(spreadType) + ')</span>';
+          }
+          html += '</h3>';
+          
           if (strikes.length === 0) {
             html += '<p class="muted">No strikes found</p>';
           } else {
             html += '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0.5rem;">';
-            strikes.forEach(strike => {
-              const price = strike.StrikePrice || strike.strike_price || 0;
-              html += '<div style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; text-align: center;">$' + price.toFixed(2) + '</div>';
+            // Strikes is an array of arrays (each inner array represents strikes for a single spread)
+            strikes.forEach((strikeGroup, idx) => {
+              if (Array.isArray(strikeGroup)) {
+                strikeGroup.forEach(strike => {
+                  const price = typeof strike === 'string' ? parseFloat(strike) : (typeof strike === 'number' ? strike : 0);
+                  if (!isNaN(price) && price > 0) {
+                    html += '<div style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; text-align: center;">$' + price.toFixed(2) + '</div>';
+                  }
+                });
+              } else {
+                // Fallback: if it's not nested, treat as single strike
+                const price = typeof strikeGroup === 'string' ? parseFloat(strikeGroup) : (typeof strikeGroup === 'number' ? strikeGroup : 0);
+                if (!isNaN(price) && price > 0) {
+                  html += '<div style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; text-align: center;">$' + price.toFixed(2) + '</div>';
+                }
+              }
             });
             html += '</div>';
           }
@@ -2336,7 +2362,8 @@ const marketDataPageContent = `
           }
           
           const data = await response.json();
-          const spreadTypes = data.spread_types || [];
+          // TradeStation format: {"SpreadTypes": [...]}
+          const spreadTypes = data.SpreadTypes || data.spread_types || [];
           
           let html = '<h3>Option Spread Types</h3>';
           if (spreadTypes.length === 0) {
