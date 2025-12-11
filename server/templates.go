@@ -2044,14 +2044,13 @@ const marketDataPageContent = `
             return isNaN(vol) ? 0 : vol;
           });
           
-          // Function to create line chart (used as fallback)
-          const createLineChart = () => {
-            if (barsChart) {
-              barsChart.destroy();
-              barsChart = null;
-            }
-            console.log('Creating line chart fallback');
-            barsChart = new Chart(ctx, {
+          // Create line chart with OHLC as separate series
+          if (barsChart) {
+            barsChart.destroy();
+            barsChart = null;
+          }
+          
+          barsChart = new Chart(ctx, {
               type: 'line',
               data: {
                 labels: labels,
@@ -2112,8 +2111,6 @@ const marketDataPageContent = `
                 }
               }
             });
-            console.log('Line chart created successfully');
-          };
           
           // Try to use candlestick chart if available, otherwise fall back to line chart
           let hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
