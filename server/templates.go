@@ -2020,10 +2020,14 @@ const marketDataPageContent = `
           const validData = ohlcData.filter(d => d.o > 0 || d.h > 0 || d.l > 0 || d.c > 0);
           console.log('Total bars:', ohlcData.length, 'Valid bars:', validData.length);
           if (validData.length > 0) {
-            console.log('Price range:', {
-              min: Math.min(...validData.map(d => Math.min(d.o, d.h, d.l, d.c))),
-              max: Math.max(...validData.map(d => Math.max(d.o, d.h, d.l, d.c)))
-            });
+            const allPrices = validData.flatMap(d => [d.o, d.h, d.l, d.c]);
+            const minPrice = Math.min(...allPrices);
+            const maxPrice = Math.max(...allPrices);
+            console.log('Price range:', { min: minPrice, max: maxPrice });
+          } else {
+            console.warn('No valid price data found! All values are 0 or NaN');
+            console.log('Sample raw bar:', reversedBars[0]);
+            console.log('Sample parsed ohlcData:', ohlcData[0]);
           }
           
           const volumes = reversedBars.map(b => {
