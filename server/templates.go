@@ -1756,18 +1756,50 @@ const marketDataPageContent = `
       <!-- Streaming Tab -->
       <div id="tab-content-streaming" class="tab-content">
         <h2>Streaming Tester</h2>
-        <div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: flex-end;">
-          <div style="flex: 1;">
-            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbols (comma-separated)</label>
-            <input type="text" id="stream-symbols" placeholder="AAPL,MSFT" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+        <div style="margin-bottom: 2rem;">
+          <h3 style="font-size: 1rem; margin-bottom: 1rem;">Quote Stream</h3>
+          <div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: flex-end;">
+            <div style="flex: 1;">
+              <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbols (comma-separated)</label>
+              <input type="text" id="stream-symbols" placeholder="AAPL,MSFT" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+            </div>
+            <button class="btn btn-primary" onclick="startQuoteStream()">Start Quote Stream</button>
+            <button class="btn" onclick="stopQuoteStream()">Stop Quote Stream</button>
           </div>
-          <button class="btn btn-primary" onclick="startQuoteStream()">Start Quote Stream</button>
-          <button class="btn" onclick="stopQuoteStream()">Stop Stream</button>
+          <div id="stream-status" style="margin-bottom: 1rem; padding: 0.75rem; background: var(--panel-alt); border-radius: 0.5rem; font-size: 0.85rem;">
+            <span id="stream-status-text">Not connected</span>
+          </div>
+          <div id="stream-results" style="max-height: 400px; overflow-y: auto; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; font-family: monospace; font-size: 0.85rem;"></div>
         </div>
-        <div id="stream-status" style="margin-bottom: 1rem; padding: 0.75rem; background: var(--panel-alt); border-radius: 0.5rem; font-size: 0.85rem;">
-          <span id="stream-status-text">Not connected</span>
+        
+        <div style="margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 2rem;">
+          <h3 style="font-size: 1rem; margin-bottom: 1rem;">Bars Stream</h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+            <div>
+              <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol</label>
+              <input type="text" id="bars-stream-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+            </div>
+            <div>
+              <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Interval</label>
+              <input type="number" id="bars-stream-interval" value="1" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+            </div>
+            <div>
+              <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Unit</label>
+              <select id="bars-stream-unit" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+                <option value="Minute" selected>Minute</option>
+                <option value="Daily">Daily</option>
+                <option value="Weekly">Weekly</option>
+                <option value="Monthly">Monthly</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="startBarsStream()">Start Bars Stream</button>
+          <button class="btn" onclick="stopBarsStream()">Stop Bars Stream</button>
+          <div id="bars-stream-status" style="margin-top: 1rem; padding: 0.75rem; background: var(--panel-alt); border-radius: 0.5rem; font-size: 0.85rem;">
+            <span id="bars-stream-status-text">Not connected</span>
+          </div>
+          <div id="bars-stream-results" style="margin-top: 1rem; max-height: 400px; overflow-y: auto; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; font-family: monospace; font-size: 0.85rem;"></div>
         </div>
-        <div id="stream-results" style="max-height: 400px; overflow-y: auto; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; font-family: monospace; font-size: 0.85rem;"></div>
       </div>
     </div>
     
