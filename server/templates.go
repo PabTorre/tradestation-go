@@ -2188,7 +2188,8 @@ const marketDataPageContent = `
             }
           }
           
-          if (!hasFinancial) {
+          // If candlestick failed or didn't render, use line chart
+          if (!hasFinancial || !barsChart) {
             // Fallback: use line chart with OHLC as separate series
             barsChart = new Chart(ctx, {
               type: 'line',
