@@ -358,43 +358,6 @@ paths:
 
   /api/v1/orders/{orderId}:
     get:
-      summary: Get orders for an account
-      description: Retrieves orders for a specified TradeStation account with optional status filter.
-      operationId: getAccountOrders
-      tags:
-        - Orders
-      parameters:
-        - name: accountId
-          in: path
-          required: true
-          description: The ID of the TradeStation account.
-          schema:
-            type: string
-          example: SIM2219235M
-        - name: status
-          in: query
-          required: false
-          description: Filter orders by status (e.g., OPEN, FILLED, CANCELLED).
-          schema:
-            type: string
-      responses:
-        '200':
-          description: A list of orders.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Order'
-        '400':
-          description: Invalid account ID
-        '404':
-          description: Account not found
-        '500':
-          description: Internal server error
-
-  /api/v1/orders/{orderId}:
-    get:
       summary: Get order details
       description: Retrieves details for a specific order by order ID.
       operationId: getOrder
@@ -608,6 +571,562 @@ paths:
           description: Bad request
         '404':
           description: Account not found
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/confirm:
+    post:
+      summary: Preview order cost and commission
+      description: Preview an order without placing it. Returns estimated cost, commission, and price information.
+      operationId: confirmOrder
+      tags:
+        - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderRequest'
+      responses:
+        '200':
+          description: Order confirmation with estimated costs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderConfirm'
+        '400':
+          description: Invalid order request
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/confirm-group:
+    post:
+      summary: Preview group order costs and commissions
+      description: Preview multiple orders without placing them. Returns estimated costs for each order in the group.
+      operationId: confirmGroupOrder
+      tags:
+        - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - account_id
+                - orders
+              properties:
+                account_id:
+                  type: string
+                orders:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/OrderRequest'
+                type:
+                  type: string
+                  enum: [NORMAL, OCO, BRK]
+                  description: Group order type (defaults to NORMAL)
+      responses:
+        '200':
+          description: Group order confirmations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  confirmations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderConfirm'
+                  count:
+                    type: integer
+        '400':
+          description: Invalid request
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/historical:
+    get:
+      summary: Get historical orders
+      description: Retrieve historical orders from a specific date. If account_id is not provided, returns orders from all accounts.
+      operationId: getHistoricalOrders
+      tags:
+        - Orders
+      parameters:
+        - name: account_id
+          in: query
+          required: true
+          description: Account ID
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: true
+          description: "Earliest date to retrieve orders (format: YYYY-MM-DD)"
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Historical orders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  since:
+                    type: string
+                    format: date
+                  account_id:
+                    type: string
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+                  count:
+                    type: integer
+        '400':
+          description: Invalid parameters
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/group:
+    post:
+      summary: Place normal group order (NORMAL type)
+      description: Places a normal group order. All orders are placed together but are independent - filling one does not cancel others.
+      operationId: placeGroupOrder
+      tags:
+        - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - account_id
+                - orders
+              properties:
+                account_id:
+                  type: string
+                orders:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/OrderRequest'
+      responses:
+        '200':
+          description: Group order placed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+                  count:
+                    type: integer
+                  type:
+                    type: string
+                    enum: [NORMAL]
+        '400':
+          description: Invalid request
+        '500':
+          description: Internal server error
+
+  /api/v1/orders/cancel-all:
+    delete:
+      summary: Cancel all open orders
+      description: Cancels all open orders for a specified account. Only cancels orders with status OPN, FPR, or ACK.
+      operationId: cancelAllOrders
+      tags:
+        - Orders
+      parameters:
+        - name: account_id
+          in: query
+          required: true
+          description: Account ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cancel operation completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  canceled:
+                    type: integer
+                    description: Number of orders successfully canceled
+                  failed:
+                    type: integer
+                    description: Number of orders that failed to cancel
+                  total:
+                    type: integer
+                    description: Total number of open orders found
+                  failed_order_ids:
+                    type: array
+                    items:
+                      type: string
+                    description: List of order IDs that failed to cancel
+                  message:
+                    type: string
+        '400':
+          description: Invalid account ID
+        '500':
+          description: Internal server error
+
+  /api/v1/quotes/{symbol}:
+    get:
+      summary: Get current quote for a symbol
+      description: Returns the latest quote data (last price, bid, ask, volume) from TradeStation.
+      operationId: getQuote
+      tags:
+        - Market Data
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          description: Stock symbol
+          schema:
+            type: string
+            example: GOOG
+      responses:
+        '200':
+          description: Current quote for the symbol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+        '400':
+          description: Missing or invalid symbol parameter
+        '404':
+          description: Quote not found for symbol
+        '500':
+          description: Internal server error
+
+  /api/v1/marketdata/bars/{symbol}:
+    get:
+      summary: Get historical bars for a symbol
+      description: Retrieves historical bar/candle data (OHLC) for a symbol with various time intervals and units.
+      operationId: getBars
+      tags:
+        - Market Data
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          description: Stock symbol
+          schema:
+            type: string
+            example: MSFT
+        - name: interval
+          in: query
+          required: false
+          description: Bar interval (1, 5, 15, 30, 60 for minutes, or '1' for Daily/Weekly/Monthly)
+          schema:
+            type: string
+            default: "1"
+            example: "5"
+        - name: unit
+          in: query
+          required: false
+          description: "Time unit: Minute, Daily, Weekly, or Monthly"
+          schema:
+            type: string
+            enum: [Minute, Daily, Weekly, Monthly]
+            default: Daily
+        - name: barsback
+          in: query
+          required: false
+          description: Number of bars to retrieve (mutually exclusive with startdate/firstdate)
+          schema:
+            type: integer
+            default: 100
+        - name: startdate
+          in: query
+          required: false
+          description: "Start date (format: YYYY-MM-DD). firstdate takes precedence."
+          schema:
+            type: string
+            format: date
+        - name: firstdate
+          in: query
+          required: false
+          description: "First date (format: YYYY-MM-DD). Takes precedence over startdate."
+          schema:
+            type: string
+            format: date
+        - name: enddate
+          in: query
+          required: false
+          description: "End date (format: YYYY-MM-DD). lastdate takes precedence."
+          schema:
+            type: string
+            format: date
+        - name: lastdate
+          in: query
+          required: false
+          description: "Last date (format: YYYY-MM-DD). Takes precedence over enddate."
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Historical bars for the symbol
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  symbol:
+                    type: string
+                  bars:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Bar'
+                  count:
+                    type: integer
+        '400':
+          description: Missing or invalid symbol parameter
+        '500':
+          description: Internal server error
+
+  /api/v1/marketdata/symbols/{symbols}:
+    get:
+      summary: Get symbol information
+      description: Retrieves symbol information including description, exchange, category, and subcategory for one or more symbols.
+      operationId: getSymbols
+      tags:
+        - Market Data
+      parameters:
+        - name: symbols
+          in: path
+          required: true
+          description: Comma-separated list of stock symbols
+          schema:
+            type: string
+            example: MSFT,AAPL,GOOG
+      responses:
+        '200':
+          description: Symbol information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  symbols:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Symbol'
+                  count:
+                    type: integer
+        '400':
+          description: Missing or invalid symbols parameter
+        '500':
+          description: Internal server error
+
+  /api/v1/marketdata/options/expirations/{underlying}:
+    get:
+      summary: Get option expiration dates
+      description: Retrieves available expiration dates for options on the underlying symbol.
+      operationId: getOptionExpirations
+      tags:
+        - Options
+      parameters:
+        - name: underlying
+          in: path
+          required: true
+          description: Underlying symbol
+          schema:
+            type: string
+            example: AAPL
+      responses:
+        '200':
+          description: Option expiration dates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  underlying:
+                    type: string
+                  expirations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OptionExpiration'
+                  count:
+                    type: integer
+        '400':
+          description: Missing or invalid underlying parameter
+        '500':
+          description: Internal server error
+
+  /api/v1/marketdata/options/strikes/{underlying}:
+    get:
+      summary: Get option strike prices
+      description: Retrieves available strike prices for options on the underlying symbol.
+      operationId: getOptionStrikes
+      tags:
+        - Options
+      parameters:
+        - name: underlying
+          in: path
+          required: true
+          description: Underlying symbol
+          schema:
+            type: string
+            example: AAPL
+      responses:
+        '200':
+          description: Option strike prices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  underlying:
+                    type: string
+                  strikes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OptionStrike'
+                  count:
+                    type: integer
+        '400':
+          description: Missing or invalid underlying parameter
+        '500':
+          description: Internal server error
+
+  /api/v1/marketdata/options/spreadtypes:
+    get:
+      summary: Get option spread types
+      description: Retrieves available option spread types (e.g., Single, Butterfly, Calendar, etc.) with their descriptions and properties.
+      operationId: getOptionSpreadTypes
+      tags:
+        - Options
+      responses:
+        '200':
+          description: Option spread types
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  spread_types:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OptionSpreadType'
+                  count:
+                    type: integer
+        '500':
+          description: Internal server error
+
+  /api/v1/stream/marketdata/quotes/{symbols}:
+    get:
+      summary: Stream real-time quotes for symbols
+      description: Streams real-time quote updates using Server-Sent Events (SSE) for one or more symbols.
+      operationId: streamQuotes
+      tags:
+        - Market Data
+      parameters:
+        - name: symbols
+          in: path
+          required: true
+          description: Comma-separated list of stock symbols
+          schema:
+            type: string
+            example: MSFT,AAPL,GOOG
+      responses:
+        '200':
+          description: SSE stream of quote updates
+          headers:
+            Cache-Control:
+              description: Disables caching for streaming responses
+              schema:
+                type: string
+                example: no-cache
+            Connection:
+              description: Keep connection alive for streaming
+              schema:
+                type: string
+                example: keep-alive
+            X-Accel-Buffering:
+              description: Disables buffering for streaming responses
+              schema:
+                type: string
+                example: no
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: "data: {\"symbol\":\"MSFT\",\"bid\":150.50,\"ask\":150.55,\"last\":150.52,\"volume\":1000000}\n\n"
+        '400':
+          description: Missing or invalid symbols parameter
+        '500':
+          description: Internal server error
+
+  /api/v1/stream/marketdata/bars/{symbol}:
+    get:
+      summary: Stream real-time bars for a symbol
+      description: Streams real-time bar/candle updates using Server-Sent Events (SSE) for a symbol with specified interval and unit.
+      operationId: streamBars
+      tags:
+        - Market Data
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          description: Stock symbol
+          schema:
+            type: string
+            example: MSFT
+        - name: interval
+          in: query
+          required: false
+          description: Bar interval (1, 5, 15, 30, 60 for minutes, or '1' for Daily/Weekly/Monthly)
+          schema:
+            type: string
+            default: "1"
+            example: "5"
+        - name: unit
+          in: query
+          required: false
+          description: Time unit for bars (Minute, Daily, Weekly, Monthly)
+          schema:
+            type: string
+            enum: [Minute, Daily, Weekly, Monthly]
+            default: Minute
+            example: Minute
+      responses:
+        '200':
+          description: SSE stream of bar updates
+          headers:
+            Cache-Control:
+              description: Disables caching for streaming responses
+              schema:
+                type: string
+                example: no-cache
+            Connection:
+              description: Keep connection alive for streaming
+              schema:
+                type: string
+                example: keep-alive
+            X-Accel-Buffering:
+              description: Disables buffering for streaming responses
+              schema:
+                type: string
+                example: no
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: "data: {\"symbol\":\"MSFT\",\"open\":150.25,\"high\":151.00,\"low\":150.10,\"close\":150.75,\"volume\":1000000,\"timestamp\":\"2024-01-01T10:00:00-05:00\"}\n\n"
+        '400':
+          description: Missing or invalid symbol parameter
         '500':
           description: Internal server error
 
@@ -826,7 +1345,169 @@ components:
           enum: [DAY, GTC, IOC, FOK]
           description: Time in force duration
 
+    OrderConfirm:
+      type: object
+      properties:
+        AccountID:
+          type: string
+        OrderConfirmID:
+          type: string
+        Symbol:
+          type: string
+        Quantity:
+          type: integer
+        TradeAction:
+          type: string
+          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
+        EstimatedPrice:
+          type: number
+          format: float
+        EstimatedCost:
+          type: number
+          format: float
+        EstimatedCommission:
+          type: number
+          format: float
+        DebitCreditEstimatedCost:
+          type: number
+          format: float
+        LimitPrice:
+          type: number
+          format: float
+        StopPrice:
+          type: number
+          format: float
+        SummaryMessage:
+          type: string
+        TimeInForceDur:
+          type: string
+
+    Quote:
+      type: object
+      properties:
+        Symbol:
+          type: string
+        Last:
+          type: number
+          format: float
+        Bid:
+          type: number
+          format: float
+        Ask:
+          type: number
+          format: float
+        Volume:
+          type: integer
+        High:
+          type: number
+          format: float
+        Low:
+          type: number
+          format: float
+        Open:
+          type: number
+          format: float
+        Close:
+          type: number
+          format: float
+        PreviousClose:
+          type: number
+          format: float
+        NetChange:
+          type: number
+          format: float
+        NetChangePct:
+          type: number
+          format: float
+
+    Bar:
+      type: object
+      properties:
+        High:
+          type: number
+          format: float
+        Low:
+          type: number
+          format: float
+        Open:
+          type: number
+          format: float
+        Close:
+          type: number
+          format: float
+        TimeStamp:
+          type: string
+          format: date-time
+        TotalVolume:
+          type: integer
+        IsRealtime:
+          type: boolean
+        IsEndOfHistory:
+          type: boolean
+        BarStatus:
+          type: string
+
+    Symbol:
+      type: object
+      properties:
+        Symbol:
+          type: string
+        Description:
+          type: string
+        Exchange:
+          type: string
+        Category:
+          type: string
+        SubCategory:
+          type: string
+
+    OptionExpiration:
+      type: object
+      properties:
+        ExpirationDate:
+          type: string
+          format: date-time
+
+    OptionStrike:
+      type: object
+      properties:
+        StrikePrice:
+          type: number
+          format: float
+
+    OptionSpreadType:
+      type: object
+      properties:
+        SpreadType:
+          type: string
+        Description:
+          type: string
+        NumLegs:
+          type: integer
+        MaxExpirations:
+          type: integer
+
 tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Status
+    description: Service status endpoints
+  - name: Authentication
+    description: Authentication endpoints
+  - name: Accounts
+    description: Account management endpoints
+  - name: Positions
+    description: Position query endpoints
+  - name: Orders
+    description: Order management endpoints
+  - name: Market Data
+    description: Market data endpoints including quotes, bars, and symbols
+  - name: Options
+    description: Options market data endpoints
+  - name: Debug
+    description: Debug endpoints for troubleshooting
+  - name: Info
+    description: Service information endpoints
   - name: Health
     description: Health check endpoints
   - name: Status

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -572,6 +573,621 @@ func main() {
 		
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(confirmations)
+	})
+	
+	// POST /api/v1/orders/confirm - Preview order cost and commission
+	apiV1.HandleFunc("/orders/confirm", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		var orderReq tradestation.OrderRequest
+		if err := json.NewDecoder(r.Body).Decode(&orderReq); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "invalid order request: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		
+		if orderReq.AccountID == "" {
+			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		account, err := client.GetAccount(orderReq.AccountID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		if account == nil {
+			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, orderReq.AccountID), http.StatusNotFound)
+			return
+		}
+		
+		confirm, err := account.ConfirmOrder(&orderReq)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "confirming order: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(confirm)
+	})
+	
+	// POST /api/v1/orders/confirm-group - Preview group order costs
+	apiV1.HandleFunc("/orders/confirm-group", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		var req struct {
+			AccountID string                        `json:"account_id"`
+			Orders    []*tradestation.OrderRequest `json:"orders"`
+			Type      string                        `json:"type,omitempty"` // NORMAL, OCO, BRK
+		}
+		
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "invalid request: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		
+		if req.AccountID == "" {
+			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		if len(req.Orders) == 0 {
+			http.Error(w, `{"error": "orders array cannot be empty"}`, http.StatusBadRequest)
+			return
+		}
+		
+		account, err := client.GetAccount(req.AccountID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		if account == nil {
+			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, req.AccountID), http.StatusNotFound)
+			return
+		}
+		
+		groupType := tradestation.GroupOrderTypeNormal
+		if req.Type != "" {
+			groupType = tradestation.GroupOrderType(req.Type)
+		}
+		
+		confirms, err := account.ConfirmGroupOrder(req.Orders, groupType)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "confirming group order: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"confirmations": confirms,
+			"count":         len(confirms),
+		})
+	})
+	
+	// GET /api/v1/orders/historical - Get historical orders
+	apiV1.HandleFunc("/orders/historical", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		accountID := r.URL.Query().Get("account_id")
+		if accountID == "" {
+			http.Error(w, `{"error": "account_id query parameter required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		sinceStr := r.URL.Query().Get("since")
+		if sinceStr == "" {
+			http.Error(w, `{"error": "since query parameter required (format: YYYY-MM-DD)"}`, http.StatusBadRequest)
+			return
+		}
+		
+		since, err := time.Parse("2006-01-02", sinceStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "invalid date format for since parameter: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		
+		orders, err := client.GetHistoricalOrders(accountID, since)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting historical orders: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"since":   sinceStr,
+			"account_id": accountID,
+			"orders":  orders,
+			"count":   len(orders),
+		})
+	})
+	
+	// POST /api/v1/orders/group - Place normal group order (NORMAL type)
+	apiV1.HandleFunc("/orders/group", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		var req struct {
+			AccountID string                        `json:"account_id"`
+			Orders    []*tradestation.OrderRequest `json:"orders"`
+		}
+		
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "invalid request: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		
+		if req.AccountID == "" {
+			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		if len(req.Orders) == 0 {
+			http.Error(w, `{"error": "orders array cannot be empty"}`, http.StatusBadRequest)
+			return
+		}
+		
+		account, err := client.GetAccount(req.AccountID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		if account == nil {
+			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, req.AccountID), http.StatusNotFound)
+			return
+		}
+		
+		orders, err := account.PlaceGroupOrder(req.Orders, tradestation.GroupOrderTypeNormal)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "placing group order: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"orders": orders,
+			"count":  len(orders),
+			"type":   "NORMAL",
+		})
+	})
+	
+	// DELETE /api/v1/orders/cancel-all - Cancel all open orders
+	apiV1.HandleFunc("/orders/cancel-all", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		accountID := r.URL.Query().Get("account_id")
+		if accountID == "" {
+			http.Error(w, `{"error": "account_id query parameter required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		account, err := client.GetAccount(accountID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		if account == nil {
+			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, accountID), http.StatusNotFound)
+			return
+		}
+		
+		orders, err := account.GetOrders()
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting orders: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		canceled := 0
+		failed := 0
+		failedOrderIDs := []string{}
+		
+		for _, order := range orders {
+			// Only cancel open orders (OPN, FPR, ACK statuses)
+			status := string(order.Status)
+			if status == "OPN" || status == "FPR" || status == "ACK" {
+				err := account.CancelOrder(order.OrderID)
+				if err != nil {
+					failed++
+					failedOrderIDs = append(failedOrderIDs, order.OrderID)
+				} else {
+					canceled++
+				}
+			}
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"canceled":        canceled,
+			"failed":          failed,
+			"total":           len(orders),
+			"failed_order_ids": failedOrderIDs,
+			"message":         fmt.Sprintf("Canceled %d orders, %d failed", canceled, failed),
+		})
+	})
+	
+	// Market Data endpoints
+	// GET /api/v1/quotes/{symbol} - Get quote
+	apiV1.HandleFunc("/quotes/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		symbol := r.URL.Path[len("/quotes/"):]
+		if symbol == "" {
+			http.Error(w, `{"error": "symbol required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		quotes, err := client.GetQuotes([]string{symbol})
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting quote: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		if len(quotes) == 0 {
+			http.Error(w, fmt.Sprintf(`{"error": "quote not found for symbol %s"}`, symbol), http.StatusNotFound)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(quotes[0])
+	})
+	
+	// GET /api/v1/marketdata/bars/{symbol} - Get historical bars
+	apiV1.HandleFunc("/marketdata/bars/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		symbol := r.URL.Path[len("/marketdata/bars/"):]
+		if symbol == "" {
+			http.Error(w, `{"error": "symbol required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		// Parse query parameters
+		intervalStr := r.URL.Query().Get("interval")
+		if intervalStr == "" {
+			intervalStr = "1"
+		}
+		interval := tradestation.BarInterval(intervalStr)
+		
+		unitStr := r.URL.Query().Get("unit")
+		if unitStr == "" {
+			unitStr = "Daily"
+		}
+		unit := tradestation.BarUnit(unitStr)
+		
+		var barsBack *int
+		if barsBackStr := r.URL.Query().Get("barsback"); barsBackStr != "" {
+			if val, err := strconv.Atoi(barsBackStr); err == nil {
+				barsBack = &val
+			}
+		}
+		
+		var startDate *time.Time
+		if startDateStr := r.URL.Query().Get("startdate"); startDateStr != "" {
+			if parsed, err := time.Parse("2006-01-02", startDateStr); err == nil {
+				startDate = &parsed
+			}
+		}
+		if firstDateStr := r.URL.Query().Get("firstdate"); firstDateStr != "" {
+			if parsed, err := time.Parse("2006-01-02", firstDateStr); err == nil {
+				startDate = &parsed
+			}
+		}
+		
+		var endDate *time.Time
+		if endDateStr := r.URL.Query().Get("enddate"); endDateStr != "" {
+			if parsed, err := time.Parse("2006-01-02", endDateStr); err == nil {
+				endDate = &parsed
+			}
+		}
+		if lastDateStr := r.URL.Query().Get("lastdate"); lastDateStr != "" {
+			if parsed, err := time.Parse("2006-01-02", lastDateStr); err == nil {
+				endDate = &parsed
+			}
+		}
+		
+		// Default to 100 bars if neither barsBack nor startDate is specified
+		if barsBack == nil && startDate == nil {
+			defaultBarsBack := 100
+			barsBack = &defaultBarsBack
+		}
+		
+		bars, err := client.GetHistoricalBars(symbol, interval, unit, barsBack, startDate, endDate)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting bars: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"symbol": symbol,
+			"bars":   bars,
+			"count":  len(bars),
+		})
+	})
+	
+	// GET /api/v1/marketdata/symbols/{symbols} - Get symbol information
+	apiV1.HandleFunc("/marketdata/symbols/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		symbolsStr := r.URL.Path[len("/marketdata/symbols/"):]
+		if symbolsStr == "" {
+			http.Error(w, `{"error": "symbols required (comma-separated)"}`, http.StatusBadRequest)
+			return
+		}
+		
+		symbols := strings.Split(symbolsStr, ",")
+		for i := range symbols {
+			symbols[i] = strings.TrimSpace(symbols[i])
+		}
+		
+		symbolInfo, err := client.GetSymbols(symbols)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting symbol information: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"symbols": symbolInfo,
+			"count":   len(symbolInfo),
+		})
+	})
+	
+	// GET /api/v1/marketdata/options/expirations/{underlying} - Get option expirations
+	apiV1.HandleFunc("/marketdata/options/expirations/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		underlying := r.URL.Path[len("/marketdata/options/expirations/"):]
+		if underlying == "" {
+			http.Error(w, `{"error": "underlying symbol required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		expirations, err := client.GetOptionExpirations(underlying)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting option expirations: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"underlying": underlying,
+			"expirations": expirations,
+			"count":      len(expirations),
+		})
+	})
+	
+	// GET /api/v1/marketdata/options/strikes/{underlying} - Get option strikes
+	apiV1.HandleFunc("/marketdata/options/strikes/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		underlying := r.URL.Path[len("/marketdata/options/strikes/"):]
+		if underlying == "" {
+			http.Error(w, `{"error": "underlying symbol required"}`, http.StatusBadRequest)
+			return
+		}
+		
+		strikes, err := client.GetOptionStrikes(underlying)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting option strikes: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"underlying": underlying,
+			"strikes":    strikes,
+			"count":     len(strikes),
+		})
+	})
+	
+	// GET /api/v1/marketdata/options/spreadtypes - Get option spread types
+	apiV1.HandleFunc("/marketdata/options/spreadtypes", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		spreadTypes, err := client.GetOptionSpreadTypes()
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "getting option spread types: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"spread_types": spreadTypes,
+			"count":        len(spreadTypes),
+		})
+	})
+	
+	// Streaming endpoints (SSE)
+	// GET /api/v1/stream/marketdata/quotes/{symbols} - Stream real-time quotes
+	apiV1.HandleFunc("/stream/marketdata/quotes/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		symbolsStr := r.URL.Path[len("/stream/marketdata/quotes/"):]
+		if symbolsStr == "" {
+			http.Error(w, `{"error": "symbols required (comma-separated)"}`, http.StatusBadRequest)
+			return
+		}
+		
+		symbols := strings.Split(symbolsStr, ",")
+		for i := range symbols {
+			symbols[i] = strings.ToUpper(strings.TrimSpace(symbols[i]))
+		}
+		
+		// Set up SSE headers
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Connection", "keep-alive")
+		w.Header().Set("X-Accel-Buffering", "no")
+		
+		// Create quote service for streaming
+		quoteSvc := tradestation.NewQuoteService(client)
+		ctx := r.Context()
+		
+		// Subscribe to quote streams
+		err := quoteSvc.Subscribe(ctx, symbols)
+		if err != nil {
+			logrus.Errorf("failed to subscribe to quote streams: %v", err)
+			http.Error(w, fmt.Sprintf(`{"error": "subscribing to quote streams: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		// Send initial connection message
+		fmt.Fprintf(w, "data: {\"event\":\"connected\",\"symbols\":%q}\n\n", symbols)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		
+		// Poll for quote updates and send them as SSE events
+		ticker := time.NewTicker(1 * time.Second)
+		defer ticker.Stop()
+		
+		for {
+			select {
+			case <-ctx.Done():
+				fmt.Fprintf(w, "data: {\"event\":\"disconnected\"}\n\n")
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				return
+			case <-ticker.C:
+				quotes := quoteSvc.GetQuotes(symbols)
+				if len(quotes) > 0 {
+					quotesJSON, err := json.Marshal(quotes)
+					if err != nil {
+						logrus.Errorf("failed to marshal quotes: %v", err)
+						fmt.Fprintf(w, ": heartbeat\n\n")
+					} else {
+						fmt.Fprintf(w, "data: %s\n\n", string(quotesJSON))
+					}
+				} else {
+					fmt.Fprintf(w, ": heartbeat\n\n")
+				}
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+			}
+		}
+	})
+	
+	// GET /api/v1/stream/marketdata/bars/{symbol} - Stream real-time bars
+	apiV1.HandleFunc("/stream/marketdata/bars/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		symbol := r.URL.Path[len("/stream/marketdata/bars/"):]
+		if symbol == "" {
+			http.Error(w, `{"error": "symbol required"}`, http.StatusBadRequest)
+			return
+		}
+		symbol = strings.ToUpper(symbol)
+		
+		// Parse query parameters
+		intervalStr := r.URL.Query().Get("interval")
+		if intervalStr == "" {
+			intervalStr = "1"
+		}
+		interval := tradestation.BarInterval(intervalStr)
+		
+		unitStr := r.URL.Query().Get("unit")
+		if unitStr == "" {
+			unitStr = "Minute"
+		}
+		unit := tradestation.BarUnit(unitStr)
+		
+		// Set up SSE headers
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Connection", "keep-alive")
+		w.Header().Set("X-Accel-Buffering", "no")
+		
+		// Create bar stream service
+		barStreamSvc := tradestation.NewBarStreamService(client)
+		ctx := r.Context()
+		
+		// Subscribe to bar stream
+		err := barStreamSvc.Subscribe(ctx, symbol, interval, unit)
+		if err != nil {
+			logrus.Errorf("failed to subscribe to bar stream for %s: %v", symbol, err)
+			http.Error(w, fmt.Sprintf(`{"error": "subscribing to bar stream: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		// Send initial connection message
+		fmt.Fprintf(w, "data: {\"event\":\"connected\",\"symbol\":\"%s\"}\n\n", symbol)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		
+		// Poll for bar updates and send them as SSE events
+		ticker := time.NewTicker(1 * time.Second)
+		defer ticker.Stop()
+		
+		for {
+			select {
+			case <-ctx.Done():
+				fmt.Fprintf(w, "data: {\"event\":\"disconnected\"}\n\n")
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				return
+			case <-ticker.C:
+				bar := barStreamSvc.GetLatestBar(symbol)
+				if bar != nil {
+					if bar.Close > 0 || bar.High > 0 || bar.Low > 0 || bar.Open > 0 {
+						barJSON, err := json.Marshal(bar)
+						if err != nil {
+							logrus.Errorf("failed to marshal bar: %v", err)
+							fmt.Fprintf(w, ": heartbeat\n\n")
+						} else {
+							fmt.Fprintf(w, "data: %s\n\n", string(barJSON))
+						}
+					} else {
+						fmt.Fprintf(w, ": heartbeat\n\n")
+					}
+				} else {
+					fmt.Fprintf(w, ": waiting for data\n\n")
+				}
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+			}
+		}
 	})
 	
 	// Mount API v1 at /api/v1/
