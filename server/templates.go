@@ -1691,7 +1691,6 @@ const marketDataPageContent = `
             <input type="text" id="quote-symbols" placeholder="AAPL,MSFT,GOOGL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
           </div>
           <button class="btn btn-primary" onclick="fetchQuotes()">Get Quotes</button>
-          <button class="btn" onclick="toggleQuoteStream()" id="quote-stream-btn">Start Stream</button>
         </div>
         <div id="quote-results" style="margin-top: 1rem;"></div>
       </div>
@@ -1777,6 +1776,7 @@ const marketDataPageContent = `
     <script>
       let currentTab = 'quotes';
       let quoteStreamEventSource = null;
+      let barsStreamEventSource = null;
       let barsChart = null;
       
       function switchTab(tabName) {
@@ -1970,10 +1970,15 @@ const marketDataPageContent = `
             barsChart = new Chart(ctx, {
               type: 'candlestick',
               data: {
-                labels: labels,
                 datasets: [{
                   label: symbol,
-                  data: ohlcData
+                  data: ohlcData.map((d, i) => ({
+                    x: labels[i],
+                    o: d.o,
+                    h: d.h,
+                    l: d.l,
+                    c: d.c
+                  }))
                 }]
               },
               options: {
@@ -2522,15 +2527,6 @@ const marketDataPageContent = `
         }
       }
       
-      function toggleQuoteStream() {
-        if (quoteStreamEventSource) {
-          stopQuoteStream();
-          document.getElementById('quote-stream-btn').textContent = 'Start Stream';
-        } else {
-          startQuoteStream();
-          document.getElementById('quote-stream-btn').textContent = 'Stop Stream';
-        }
-      }
       
       function escapeHtml(text) {
         const div = document.createElement('div');
