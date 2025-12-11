@@ -1952,6 +1952,13 @@ const marketDataPageContent = `
           resultsDiv.appendChild(chartDiv);
           
           const ctx = document.getElementById('bars-chart');
+          if (!ctx) {
+            console.error('Chart canvas element not found!');
+            return;
+          }
+          
+          console.log('Canvas element found:', ctx);
+          console.log('Canvas dimensions:', { width: ctx.width, height: ctx.height, clientWidth: ctx.clientWidth, clientHeight: ctx.clientHeight });
           
           // Parse dates properly - handle TradeStation format (TimeStamp as ISO string or Epoch as number)
           const parseBarTime = (bar) => {
