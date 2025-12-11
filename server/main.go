@@ -860,17 +860,30 @@ func main() {
 		}
 		
 		// Parse query parameters
-		intervalStr := r.URL.Query().Get("interval")
-		if intervalStr == "" {
-			intervalStr = "1"
-		}
-		interval := tradestation.BarInterval(intervalStr)
-		
 		unitStr := r.URL.Query().Get("unit")
 		if unitStr == "" {
 			unitStr = "Daily"
 		}
 		unit := tradestation.BarUnit(unitStr)
+		
+		// For Daily/Weekly/Monthly units, interval must be "1"
+		// For Minute unit, interval can be 1, 5, 15, 30, 60
+		intervalStr := r.URL.Query().Get("interval")
+		if intervalStr == "" {
+			if unit == tradestation.UNIT_MINUTE {
+				intervalStr = "1"
+			} else {
+				intervalStr = "1" // Required for Daily/Weekly/Monthly
+			}
+		}
+		
+		// Validate interval for unit
+		if unit != tradestation.UNIT_MINUTE && intervalStr != "1" {
+			http.Error(w, fmt.Sprintf(`{"error": "interval must be \"1\" for %s unit"}`, unitStr), http.StatusBadRequest)
+			return
+		}
+		
+		interval := tradestation.BarInterval(intervalStr)
 		
 		var barsBack *int
 		if barsBackStr := r.URL.Query().Get("barsback"); barsBackStr != "" {

@@ -823,14 +823,6 @@ paths:
           schema:
             type: string
             example: MSFT
-        - name: interval
-          in: query
-          required: false
-          description: Bar interval (1, 5, 15, 30, 60 for minutes, or '1' for Daily/Weekly/Monthly)
-          schema:
-            type: string
-            default: "1"
-            example: "5"
         - name: unit
           in: query
           required: false
@@ -839,6 +831,14 @@ paths:
             type: string
             enum: [Minute, Daily, Weekly, Monthly]
             default: Daily
+        - name: interval
+          in: query
+          required: false
+          description: "Bar interval. For Minute unit: 1, 5, 15, 30, or 60. For Daily/Weekly/Monthly: must be \"1\""
+          schema:
+            type: string
+            default: "1"
+            example: "5"
         - name: barsback
           in: query
           required: false
@@ -1052,7 +1052,7 @@ paths:
             example: MSFT,AAPL,GOOG
       responses:
         '200':
-          description: SSE stream of quote updates
+          description: "SSE stream of quote updates. Note: This endpoint returns Server-Sent Events (text/event-stream) and cannot be tested directly in Swagger UI. Use a client that supports SSE or test via curl/browser."
           headers:
             Cache-Control:
               description: Disables caching for streaming responses
@@ -1394,41 +1394,120 @@ components:
 
     Quote:
       type: object
+      description: Quote data (single quote object returned, not wrapped in Quotes array)
       properties:
         Symbol:
           type: string
+          description: Trading symbol
         Last:
           type: number
           format: float
+          description: Last trade price
         Bid:
           type: number
           format: float
+          description: Current bid price
         Ask:
           type: number
           format: float
+          description: Current ask price
+        BidSize:
+          type: integer
+          description: Bid size
+        AskSize:
+          type: integer
+          description: Ask size
         Volume:
           type: integer
+          description: Current volume
+        PreviousVolume:
+          type: integer
+          description: Previous day's volume
         High:
           type: number
           format: float
+          description: High price
         Low:
           type: number
           format: float
+          description: Low price
         Open:
           type: number
           format: float
+          description: Open price
         Close:
           type: number
           format: float
+          description: Close price
         PreviousClose:
           type: number
           format: float
+          description: Previous close price
         NetChange:
           type: number
           format: float
+          description: Net change from previous close
         NetChangePct:
           type: number
           format: float
+          description: Net change percentage
+        High52Week:
+          type: number
+          format: float
+          description: 52-week high
+        Low52Week:
+          type: number
+          format: float
+          description: 52-week low
+        High52WeekTimestamp:
+          type: string
+          format: date-time
+          description: Timestamp of 52-week high
+        Low52WeekTimestamp:
+          type: string
+          format: date-time
+          description: Timestamp of 52-week low
+        TradeTime:
+          type: string
+          format: date-time
+          description: Last trade time
+        VWAP:
+          type: number
+          format: float
+          description: Volume-weighted average price
+        LastSize:
+          type: integer
+          description: Last trade size
+        LastVenue:
+          type: string
+          description: Last trade venue
+        MinPrice:
+          type: number
+          format: float
+          description: Minimum price
+        MaxPrice:
+          type: number
+          format: float
+          description: Maximum price
+        FirstNoticeDate:
+          type: string
+          format: date-time
+          description: First notice date (for futures)
+        LastTradingDate:
+          type: string
+          format: date-time
+          description: Last trading date (for futures)
+        TickSizeTier:
+          type: integer
+          description: Tick size tier
+        Flags:
+          type: object
+          nullable: true
+          description: Market flags
+        Restrictions:
+          type: array
+          nullable: true
+          description: Trading restrictions
 
     Bar:
       type: object
