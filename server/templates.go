@@ -2091,10 +2091,11 @@ const marketDataPageContent = `
                 console.log('Setting y-axis range:', { suggestedMin: yAxisConfig.suggestedMin, suggestedMax: yAxisConfig.suggestedMax });
               }
               
+              // Try using time scale with timestamps - chartjs-chart-financial may work better this way
+              // But first, let's try without labels since we have timestamps
               barsChart = new Chart(ctx, {
                 type: 'candlestick',
                 data: {
-                  labels: labels,
                   datasets: [{
                     label: symbol,
                     data: candlestickData,
@@ -2115,16 +2116,31 @@ const marketDataPageContent = `
                   maintainAspectRatio: true,
                   aspectRatio: 2.5,
                   plugins: {
-                    legend: { labels: { color: '#f4f5fb' }, display: false }
+                    legend: { labels: { color: '#f4f5fb' }, display: false },
+                    tooltip: {
+                      enabled: true,
+                      callbacks: {
+                        label: function(context) {
+                          const point = context.raw;
+                          return [
+                            'Open: $' + point.o.toFixed(2),
+                            'High: $' + point.h.toFixed(2),
+                            'Low: $' + point.l.toFixed(2),
+                            'Close: $' + point.c.toFixed(2)
+                          ];
+                        }
+                      }
+                    }
                   },
                   scales: {
                     x: { 
                       type: 'category',
+                      labels: labels,
                       ticks: { 
                         color: '#8b93b7', 
                         maxRotation: 45, 
                         minRotation: 45,
-                        maxTicksLimit: 20 // Limit number of labels to avoid crowding
+                        maxTicksLimit: 20
                       },
                       grid: { color: 'rgba(255,255,255,0.08)' }
                     },
