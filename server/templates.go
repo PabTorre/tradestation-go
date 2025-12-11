@@ -2046,34 +2046,38 @@ const marketDataPageContent = `
           console.log('Labels sample:', labels.slice(0, 3));
           
           if (hasFinancial) {
-            // For candlestick charts, chartjs-chart-financial expects: [{o, h, l, c}, ...] or [{t, o, h, l, c}, ...]
-            // When using category scale, we don't need 't' (timestamp), but let's try with it to see if it helps
-            const candlestickData = ohlcData.map((d, idx) => {
-              const barTime = parseBarTime(reversedBars[idx]);
-              return {
-                t: barTime.getTime(), // Add timestamp in case it's needed
-                o: Number(d.o),
-                h: Number(d.h),
-                l: Number(d.l),
-                c: Number(d.c)
-              };
-            });
+            // For candlestick charts with category scale, chartjs-chart-financial expects: [{o, h, l, c}, ...]
+            // The data is mapped to labels by index, so we don't need timestamps
+            const candlestickData = ohlcData.map(d => ({
+              o: Number(d.o),
+              h: Number(d.h),
+              l: Number(d.l),
+              c: Number(d.c)
+            }));
             
             console.log('Candlestick data sample (first 3):', JSON.stringify(candlestickData.slice(0, 3), null, 2));
             console.log('Candlestick data types:', candlestickData.slice(0, 3).map(d => ({
-              t: typeof d.t, o: typeof d.o, h: typeof d.h, l: typeof d.l, c: typeof d.c
+              o: typeof d.o, h: typeof d.h, l: typeof d.l, c: typeof d.c
             })));
             
             // Verify data structure
             const firstDataPoint = candlestickData[0];
             console.log('First data point structure:', {
-              hasT: 't' in firstDataPoint,
               hasO: 'o' in firstDataPoint,
               hasH: 'h' in firstDataPoint,
               hasL: 'l' in firstDataPoint,
               hasC: 'c' in firstDataPoint,
               values: firstDataPoint
             });
+            
+            // Verify all data points have valid numbers
+            const invalidPoints = candlestickData.filter(d => 
+              isNaN(d.o) || isNaN(d.h) || isNaN(d.l) || isNaN(d.c) ||
+              d.o <= 0 || d.h <= 0 || d.l <= 0 || d.c <= 0
+            );
+            if (invalidPoints.length > 0) {
+              console.warn('Found', invalidPoints.length, 'invalid data points:', invalidPoints.slice(0, 3));
+            }
             
             try {
               // Build y-axis config with price range if we have valid data
@@ -2091,11 +2095,11 @@ const marketDataPageContent = `
                 console.log('Setting y-axis range:', { suggestedMin: yAxisConfig.suggestedMin, suggestedMax: yAxisConfig.suggestedMax });
               }
               
-              // Try using time scale with timestamps - chartjs-chart-financial may work better this way
-              // But first, let's try without labels since we have timestamps
+              // Use category scale - data maps to labels by index
               barsChart = new Chart(ctx, {
                 type: 'candlestick',
                 data: {
+                  labels: labels,
                   datasets: [{
                     label: symbol,
                     data: candlestickData,
