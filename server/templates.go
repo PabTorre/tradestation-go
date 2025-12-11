@@ -1806,6 +1806,17 @@ const marketDataPageContent = `
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
     <script>
+      // Register financial chart if available
+      if (typeof Chart !== 'undefined' && Chart.register) {
+        try {
+          // chartjs-chart-financial auto-registers, but ensure it's loaded
+          if (Chart.controllers && Chart.controllers.candlestick) {
+            console.log('Candlestick chart available');
+          }
+        } catch (e) {
+          console.warn('Financial chart not available:', e);
+        }
+      }
       let currentTab = 'quotes';
       let quoteStreamEventSource = null;
       let barsStreamEventSource = null;
@@ -1998,42 +2009,59 @@ const marketDataPageContent = `
           // Try to use candlestick chart if available, otherwise fall back to line chart
           const hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
           
+          console.log('Chart.js available:', typeof Chart !== 'undefined');
+          console.log('Financial chart available:', hasFinancial);
+          console.log('OHLC data sample:', ohlcData.slice(0, 3));
+          console.log('Labels sample:', labels.slice(0, 3));
+          
           if (hasFinancial) {
-            // Use category scale to avoid date adapter requirement
-            barsChart = new Chart(ctx, {
-              type: 'candlestick',
-              data: {
-                labels: labels,
-                datasets: [{
-                  label: symbol,
-                  data: ohlcData.map(d => ({
-                    o: d.o,
-                    h: d.h,
-                    l: d.l,
-                    c: d.c
-                  }))
-                }]
-              },
-              options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                aspectRatio: 2.5,
-                plugins: {
-                  legend: { labels: { color: '#f4f5fb' }, display: false }
+            // For candlestick charts with category scale, data should be array of OHLC objects (no x property)
+            const candlestickData = ohlcData.map(d => ({
+              o: d.o,
+              h: d.h,
+              l: d.l,
+              c: d.c
+            }));
+            
+            try {
+              barsChart = new Chart(ctx, {
+                type: 'candlestick',
+                data: {
+                  labels: labels,
+                  datasets: [{
+                    label: symbol,
+                    data: candlestickData
+                  }]
                 },
-                scales: {
-                  x: { 
-                    type: 'category',
-                    ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
-                    grid: { color: 'rgba(255,255,255,0.08)' }
+                options: {
+                  responsive: true,
+                  maintainAspectRatio: true,
+                  aspectRatio: 2.5,
+                  plugins: {
+                    legend: { labels: { color: '#f4f5fb' }, display: false }
                   },
-                  y: { 
-                    ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
-                    grid: { color: 'rgba(255,255,255,0.08)' }
+                  scales: {
+                    x: { 
+                      type: 'category',
+                      ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
+                      grid: { color: 'rgba(255,255,255,0.08)' }
+                    },
+                    y: { 
+                      ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
+                      grid: { color: 'rgba(255,255,255,0.08)' }
+                    }
                   }
                 }
-              }
-            });
+              });
+              console.log('Candlestick chart created successfully');
+            } catch (err) {
+              console.error('Error creating candlestick chart:', err);
+              // Fall through to line chart
+              hasFinancial = false;
+            }
+          }
+          
+          if (!hasFinancial) {
           } else {
             // Fallback: use line chart with OHLC as separate series
             barsChart = new Chart(ctx, {
