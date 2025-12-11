@@ -2044,6 +2044,77 @@ const marketDataPageContent = `
             return isNaN(vol) ? 0 : vol;
           });
           
+          // Function to create line chart (used as fallback)
+          const createLineChart = () => {
+            if (barsChart) {
+              barsChart.destroy();
+              barsChart = null;
+            }
+            console.log('Creating line chart fallback');
+            barsChart = new Chart(ctx, {
+              type: 'line',
+              data: {
+                labels: labels,
+                datasets: [
+                  {
+                    label: 'Open',
+                    data: ohlcData.map(d => d.o),
+                    borderColor: '#8b93b7',
+                    backgroundColor: 'rgba(139,147,183,0.1)',
+                    borderWidth: 1,
+                    pointRadius: 0
+                  },
+                  {
+                    label: 'High',
+                    data: ohlcData.map(d => d.h),
+                    borderColor: '#5ce3b9',
+                    backgroundColor: 'rgba(92,227,185,0.1)',
+                    borderWidth: 1,
+                    pointRadius: 0
+                  },
+                  {
+                    label: 'Low',
+                    data: ohlcData.map(d => d.l),
+                    borderColor: '#ff6b8a',
+                    backgroundColor: 'rgba(255,107,138,0.1)',
+                    borderWidth: 1,
+                    pointRadius: 0
+                  },
+                  {
+                    label: 'Close',
+                    data: ohlcData.map(d => d.c),
+                    borderColor: '#6c7bff',
+                    backgroundColor: 'rgba(108,123,255,0.1)',
+                    borderWidth: 2,
+                    fill: false,
+                    pointRadius: 0
+                  }
+                ]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                aspectRatio: 2.5,
+                plugins: {
+                  legend: { labels: { color: '#f4f5fb' } }
+                },
+                scales: {
+                  x: { 
+                    ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
+                    grid: { color: 'rgba(255,255,255,0.08)' }
+                  },
+                  y: { 
+                    type: 'linear',
+                    ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
+                    grid: { color: 'rgba(255,255,255,0.08)' },
+                    beginAtZero: false
+                  }
+                }
+              }
+            });
+            console.log('Line chart created successfully');
+          };
+          
           // Try to use candlestick chart if available, otherwise fall back to line chart
           let hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
           
