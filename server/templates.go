@@ -2561,6 +2561,82 @@ const marketDataPageContent = `
         }
       }
       
+      function startBarsStream() {
+        const symbol = document.getElementById('bars-stream-symbol').value.trim().toUpperCase();
+        const interval = document.getElementById('bars-stream-interval').value;
+        const unit = document.getElementById('bars-stream-unit').value;
+        
+        if (!symbol) {
+          alert('Please enter a symbol');
+          return;
+        }
+        
+        stopBarsStream(); // Stop any existing stream
+        
+        const url = '/api/v1/stream/marketdata/bars/' + encodeURIComponent(symbol) + 
+                    '?interval=' + interval + '&unit=' + unit;
+        
+        barsStreamEventSource = new EventSource(url);
+        const resultsDiv = document.getElementById('bars-stream-results');
+        const statusText = document.getElementById('bars-stream-status-text');
+        
+        statusText.textContent = 'Connecting...';
+        statusText.style.color = 'var(--warning)';
+        
+        barsStreamEventSource.onopen = () => {
+          statusText.textContent = 'Connected - Streaming bars for: ' + symbol;
+          statusText.style.color = 'var(--positive)';
+          resultsDiv.innerHTML = '<div style="color: var(--positive);">Stream started at ' + new Date().toLocaleTimeString() + '</div>';
+        };
+        
+        barsStreamEventSource.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data && data.Symbol) {
+              const bar = data;
+              const time = new Date().toLocaleTimeString();
+              const open = parseFloat(bar.Open || bar.open || 0);
+              const high = parseFloat(bar.High || bar.high || 0);
+              const low = parseFloat(bar.Low || bar.low || 0);
+              const close = parseFloat(bar.Close || bar.close || 0);
+              const volume = parseFloat(bar.TotalVolume || bar.total_volume || bar.Volume || bar.volume || 0);
+              
+              const html = '<div style="margin-bottom: 0.5rem; padding: 0.5rem; background: rgba(108,123,255,0.05); border-radius: 0.25rem; border-left: 2px solid var(--accent);">' +
+                '<strong>' + (bar.Symbol || bar.symbol || 'N/A') + '</strong> ' +
+                'O: $' + open.toFixed(2) + ' ' +
+                'H: $' + high.toFixed(2) + ' ' +
+                'L: $' + low.toFixed(2) + ' ' +
+                'C: $' + close.toFixed(2) + ' ' +
+                'V: ' + volume.toLocaleString() + ' ' +
+                '<span style="color: var(--muted); font-size: 0.8rem;">(' + time + ')</span>' +
+                '</div>';
+              resultsDiv.innerHTML = html + resultsDiv.innerHTML;
+              // Keep only last 50 entries
+              const entries = resultsDiv.querySelectorAll('div');
+              if (entries.length > 50) {
+                entries[entries.length - 1].remove();
+              }
+            }
+          } catch (err) {
+            console.error('Error parsing bar data:', err);
+          }
+        };
+        
+        barsStreamEventSource.onerror = (err) => {
+          console.error('Bars stream error:', err);
+          statusText.textContent = 'Stream error - check console';
+          statusText.style.color = 'var(--danger)';
+        };
+      }
+      
+      function stopBarsStream() {
+        if (barsStreamEventSource) {
+          barsStreamEventSource.close();
+          barsStreamEventSource = null;
+          document.getElementById('bars-stream-status-text').textContent = 'Not connected';
+          document.getElementById('bars-stream-status-text').style.color = 'var(--muted)';
+        }
+      }
       
       function escapeHtml(text) {
         const div = document.createElement('div');
