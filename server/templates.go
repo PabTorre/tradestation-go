@@ -2157,8 +2157,25 @@ const marketDataPageContent = `
                 }
               });
               console.log('Candlestick chart created successfully');
+              console.log('Chart instance:', barsChart);
+              console.log('Chart data points:', barsChart.data.datasets[0].data.length);
+              console.log('Chart labels:', barsChart.data.labels.length);
+              
+              // Force chart update
+              barsChart.update();
+              console.log('Chart updated');
+              
+              // Check if chart is actually rendering
+              setTimeout(() => {
+                const chartArea = barsChart.chartArea;
+                console.log('Chart area:', chartArea);
+                if (!chartArea || chartArea.width === 0 || chartArea.height === 0) {
+                  console.warn('Chart area is zero - chart may not be rendering');
+                }
+              }, 100);
             } catch (err) {
               console.error('Error creating candlestick chart:', err);
+              console.error('Error stack:', err.stack);
               // Fall through to line chart
               hasFinancial = false;
             }
