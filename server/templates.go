@@ -2199,8 +2199,25 @@ const marketDataPageContent = `
                   console.warn('No data elements found - candlestick chart not rendering');
                   console.warn('Falling back to line chart');
                   hasFinancial = false;
-                  barsChart.destroy();
-                  barsChart = null;
+                  if (barsChart) {
+                    barsChart.destroy();
+                    barsChart = null;
+                  }
+                }
+                
+                // Check if x coordinates are valid (not NaN)
+                if (meta.data && meta.data.length > 0) {
+                  const invalidX = meta.data.filter(el => isNaN(el.x) || el.x === undefined);
+                  if (invalidX.length > 0) {
+                    console.warn('Found', invalidX.length, 'elements with invalid x coordinates (NaN)');
+                    console.warn('chartjs-chart-financial does not work well with category scale');
+                    console.warn('Falling back to line chart');
+                    hasFinancial = false;
+                    if (barsChart) {
+                      barsChart.destroy();
+                      barsChart = null;
+                    }
+                  }
                 }
               }, 200);
             } catch (err) {
