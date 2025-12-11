@@ -366,6 +366,11 @@ The accounts page now includes:
 - [ ] Order placement tester
 - [ ] API endpoint tester
 
+### Phase 4: enhacements 
+- [ ] Orders, allow sorting by different columns... maintaining the order groups. 
+- [ ] Positions allow column sorting. 
+
+
 **Status**: Market Data Tester completed. Features include:
 - **Quotes Tab**: Test quote fetching for single or multiple symbols with real-time display
 - **Historical Bars Tab**: Test bar data with interval/unit selection, Chart.js visualization, and data table

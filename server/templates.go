@@ -1772,6 +1772,7 @@ const marketDataPageContent = `
     </div>
     
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
     <script>
       let currentTab = 'quotes';
       let quoteStreamEventSource = null;
@@ -1833,9 +1834,9 @@ const marketDataPageContent = `
               const last = quote.Last || quote.last || 0;
               const bid = quote.Bid || quote.bid || 0;
               const ask = quote.Ask || quote.ask || 0;
-              const volume = quote.Volume || quote.volume || 0;
-              const change = quote.Change || quote.change || 0;
-              const changePercent = quote.ChangePercent || quote.change_percent || 0;
+              const volume = quote.Volume || quote.volume || quote.PreviousVolume || quote.previous_volume || 0;
+              const change = quote.NetChange || quote.net_change || quote.Change || quote.change || 0;
+              const changePercent = quote.NetChangePct || quote.net_change_pct || quote.ChangePercent || quote.change_percent || 0;
               const high = quote.High || quote.high || 0;
               const low = quote.Low || quote.low || 0;
               const changeClass = change >= 0 ? 'positive' : 'negative';
@@ -1898,60 +1899,180 @@ const marketDataPageContent = `
             barsChart = null;
           }
           
-          // Create chart
+          // Create chart with more space
           const chartDiv = document.createElement('div');
           chartDiv.style.marginBottom = '1rem';
-          chartDiv.innerHTML = '<canvas id="bars-chart" style="max-height: 400px;"></canvas>';
+          chartDiv.innerHTML = '<canvas id="bars-chart" style="height: 600px;"></canvas>';
           resultsDiv.innerHTML = '';
           resultsDiv.appendChild(chartDiv);
           
           const ctx = document.getElementById('bars-chart');
-          const labels = bars.map(b => new Date(b.Time || b.time).toLocaleString()).reverse();
-          const closes = bars.map(b => b.Close || b.close || 0).reverse();
-          const highs = bars.map(b => b.High || b.high || 0).reverse();
-          const lows = bars.map(b => b.Low || b.low || 0).reverse();
-          const opens = bars.map(b => b.Open || b.open || 0).reverse();
           
-          barsChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-              labels: labels,
-              datasets: [{
-                label: 'Close',
-                data: closes,
-                borderColor: '#6c7bff',
-                backgroundColor: 'rgba(108,123,255,0.1)',
-                borderWidth: 2,
-                fill: true,
-                tension: 0.1
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: {
-                legend: { labels: { color: '#f4f5fb' } }
-              },
-              scales: {
-                x: { ticks: { color: '#8b93b7' }, grid: { color: 'rgba(255,255,255,0.08)' } },
-                y: { ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) }, grid: { color: 'rgba(255,255,255,0.08)' } }
+          // Parse dates properly - handle both TimeStamp and Time fields, and various formats
+          const parseBarTime = (bar) => {
+            // Try TimeStamp first (most common)
+            if (bar.TimeStamp) {
+              const ts = bar.TimeStamp;
+              if (typeof ts === 'string') {
+                // Try ISO format first
+                const date = new Date(ts);
+                if (!isNaN(date.getTime())) return date;
+                // Try epoch seconds (if it's a numeric string)
+                const epoch = parseFloat(ts);
+                if (!isNaN(epoch) && epoch > 0) {
+                  return new Date(epoch > 1e12 ? epoch : epoch * 1000);
+                }
+              } else if (typeof ts === 'number') {
+                // Epoch milliseconds or seconds
+                return new Date(ts > 1e12 ? ts : ts * 1000);
               }
             }
+            // Try Time field
+            if (bar.Time) {
+              const date = new Date(bar.Time);
+              if (!isNaN(date.getTime())) return date;
+            }
+            if (bar.time) {
+              const date = new Date(bar.time);
+              if (!isNaN(date.getTime())) return date;
+            }
+            // Try Epoch field
+            if (bar.Epoch) {
+              const epoch = typeof bar.Epoch === 'string' ? parseFloat(bar.Epoch) : bar.Epoch;
+              if (!isNaN(epoch) && epoch > 0) {
+                return new Date(epoch > 1e12 ? epoch : epoch * 1000);
+              }
+            }
+            return new Date();
+          };
+          
+          // Prepare data in reverse order (oldest to newest)
+          const reversedBars = [...bars].reverse();
+          const labels = reversedBars.map(b => {
+            const date = parseBarTime(b);
+            return date.toLocaleString();
           });
+          
+          const ohlcData = reversedBars.map(b => ({
+            x: parseBarTime(b).getTime(),
+            o: b.Open || b.open || 0,
+            h: b.High || b.high || 0,
+            l: b.Low || b.low || 0,
+            c: b.Close || b.close || 0
+          }));
+          
+          const volumes = reversedBars.map(b => b.TotalVolume || b.total_volume || b.Volume || b.volume || 0);
+          
+          // Try to use candlestick chart if available, otherwise fall back to line chart
+          const hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
+          
+          if (hasFinancial) {
+            barsChart = new Chart(ctx, {
+              type: 'candlestick',
+              data: {
+                labels: labels,
+                datasets: [{
+                  label: symbol,
+                  data: ohlcData
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                aspectRatio: 2.5,
+                plugins: {
+                  legend: { labels: { color: '#f4f5fb' }, display: false }
+                },
+                scales: {
+                  x: { 
+                    ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
+                    grid: { color: 'rgba(255,255,255,0.08)' }
+                  },
+                  y: { 
+                    ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
+                    grid: { color: 'rgba(255,255,255,0.08)' }
+                  }
+                }
+              }
+            });
+          } else {
+            // Fallback: use line chart with OHLC as separate series
+            barsChart = new Chart(ctx, {
+              type: 'line',
+              data: {
+                labels: labels,
+                datasets: [
+                  {
+                    label: 'Open',
+                    data: ohlcData.map(d => d.o),
+                    borderColor: '#8b93b7',
+                    backgroundColor: 'rgba(139,147,183,0.1)',
+                    borderWidth: 1,
+                    pointRadius: 0
+                  },
+                  {
+                    label: 'High',
+                    data: ohlcData.map(d => d.h),
+                    borderColor: '#5ce3b9',
+                    backgroundColor: 'rgba(92,227,185,0.1)',
+                    borderWidth: 1,
+                    pointRadius: 0
+                  },
+                  {
+                    label: 'Low',
+                    data: ohlcData.map(d => d.l),
+                    borderColor: '#ff6b8a',
+                    backgroundColor: 'rgba(255,107,138,0.1)',
+                    borderWidth: 1,
+                    pointRadius: 0
+                  },
+                  {
+                    label: 'Close',
+                    data: ohlcData.map(d => d.c),
+                    borderColor: '#6c7bff',
+                    backgroundColor: 'rgba(108,123,255,0.1)',
+                    borderWidth: 2,
+                    fill: false,
+                    pointRadius: 0
+                  }
+                ]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                aspectRatio: 2.5,
+                plugins: {
+                  legend: { labels: { color: '#f4f5fb' }, display: true }
+                },
+                scales: {
+                  x: { 
+                    ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
+                    grid: { color: 'rgba(255,255,255,0.08)' }
+                  },
+                  y: { 
+                    ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
+                    grid: { color: 'rgba(255,255,255,0.08)' }
+                  }
+                }
+              }
+            });
+          }
           
           // Add data table
           const tableDiv = document.createElement('div');
           tableDiv.style.marginTop = '1rem';
           let tableHtml = '<table style="font-size: 0.85rem;"><thead><tr><th>Time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody>';
           bars.slice(0, 20).reverse().forEach(bar => {
-            const time = new Date(bar.Time || bar.time).toLocaleString();
+            const date = parseBarTime(bar);
+            const time = date.toLocaleString();
+            const volume = bar.TotalVolume || bar.total_volume || bar.Volume || bar.volume || 0;
             tableHtml += '<tr>' +
               '<td>' + time + '</td>' +
               '<td>$' + (bar.Open || bar.open || 0).toFixed(2) + '</td>' +
               '<td>$' + (bar.High || bar.high || 0).toFixed(2) + '</td>' +
               '<td>$' + (bar.Low || bar.low || 0).toFixed(2) + '</td>' +
               '<td>$' + (bar.Close || bar.close || 0).toFixed(2) + '</td>' +
-              '<td>' + ((bar.Volume || bar.volume || 0).toLocaleString()) + '</td>' +
+              '<td>' + volume.toLocaleString() + '</td>' +
             '</tr>';
           });
           tableHtml += '</tbody></table>';
@@ -2020,8 +2141,14 @@ const marketDataPageContent = `
         try {
           const response = await fetch('/api/v1/marketdata/options/expirations/' + encodeURIComponent(underlying));
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || 'Failed to fetch expirations');
+            let errorMsg = 'Failed to fetch expirations';
+            try {
+              const error = await response.json();
+              errorMsg = error.error || errorMsg;
+            } catch (e) {
+              errorMsg = 'HTTP ' + response.status;
+            }
+            throw new Error(errorMsg);
           }
           
           const data = await response.json();
@@ -2034,7 +2161,7 @@ const marketDataPageContent = `
             html += '<ul style="list-style: none; padding: 0;">';
             expirations.forEach(exp => {
               const date = exp.ExpirationDate || exp.expiration_date || 'N/A';
-              html += '<li style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; margin-bottom: 0.5rem;">' + date + '</li>';
+              html += '<li style="padding: 0.5rem; background: var(--panel-alt); border-radius: 0.5rem; margin-bottom: 0.5rem;">' + escapeHtml(String(date)) + '</li>';
             });
             html += '</ul>';
           }
@@ -2057,8 +2184,14 @@ const marketDataPageContent = `
         try {
           const response = await fetch('/api/v1/marketdata/options/strikes/' + encodeURIComponent(underlying));
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || 'Failed to fetch strikes');
+            let errorMsg = 'Failed to fetch strikes';
+            try {
+              const error = await response.json();
+              errorMsg = error.error || errorMsg;
+            } catch (e) {
+              errorMsg = 'HTTP ' + response.status;
+            }
+            throw new Error(errorMsg);
           }
           
           const data = await response.json();
@@ -2088,8 +2221,14 @@ const marketDataPageContent = `
         try {
           const response = await fetch('/api/v1/marketdata/options/spreadtypes');
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || 'Failed to fetch spread types');
+            let errorMsg = 'Failed to fetch spread types';
+            try {
+              const error = await response.json();
+              errorMsg = error.error || errorMsg;
+            } catch (e) {
+              errorMsg = 'HTTP ' + response.status;
+            }
+            throw new Error(errorMsg);
           }
           
           const data = await response.json();
@@ -2102,10 +2241,10 @@ const marketDataPageContent = `
             html += '<table><thead><tr><th>Spread Type</th><th>Description</th><th>Num Legs</th><th>Max Expirations</th></tr></thead><tbody>';
             spreadTypes.forEach(st => {
               html += '<tr>' +
-                '<td><code>' + (st.SpreadType || st.spread_type || 'N/A') + '</code></td>' +
-                '<td>' + (st.Description || st.description || '—') + '</td>' +
-                '<td>' + (st.NumLegs || st.num_legs || '—') + '</td>' +
-                '<td>' + (st.MaxExpirations || st.max_expirations || '—') + '</td>' +
+                '<td><code>' + escapeHtml(String(st.SpreadType || st.spread_type || 'N/A')) + '</code></td>' +
+                '<td>' + escapeHtml(String(st.Description || st.description || '—')) + '</td>' +
+                '<td>' + escapeHtml(String(st.NumLegs || st.num_legs || '—')) + '</td>' +
+                '<td>' + escapeHtml(String(st.MaxExpirations || st.max_expirations || '—')) + '</td>' +
               '</tr>';
             });
             html += '</tbody></table>';
@@ -2143,18 +2282,47 @@ const marketDataPageContent = `
         
         quoteStreamEventSource.onmessage = (event) => {
           try {
-            const quote = JSON.parse(event.data);
-            const time = new Date().toLocaleTimeString();
-            const symbol = quote.Symbol || quote.symbol || 'N/A';
-            const last = quote.Last || quote.last || 0;
-            const change = quote.Change || quote.change || 0;
-            const changeClass = change >= 0 ? 'positive' : 'negative';
+            // Skip heartbeat messages
+            if (event.data.startsWith(':')) {
+              return;
+            }
             
-            resultsDiv.innerHTML = '<div style="margin-bottom: 0.5rem; padding: 0.5rem; background: rgba(108,123,255,0.1); border-radius: 0.25rem;">' +
-              '<strong>' + symbol + '</strong> $' + last.toFixed(2) + 
-              ' <span class="' + changeClass + '">(' + (change >= 0 ? '+' : '') + change.toFixed(2) + ')</span>' +
-              ' <span style="color: var(--muted); font-size: 0.75rem;">' + time + '</span>' +
-              '</div>' + resultsDiv.innerHTML;
+            // Parse the data - GetQuotes returns a map {SYMBOL: QuoteData}
+            const data = JSON.parse(event.data);
+            
+            // Handle event messages
+            if (data.event) {
+              if (data.event === 'connected') {
+                return; // Already handled in onopen
+              }
+              return;
+            }
+            
+            // Handle quote data - it's a map {SYMBOL: QuoteData}
+            const time = new Date().toLocaleTimeString();
+            
+            Object.keys(data).forEach(symbol => {
+              const quote = data[symbol];
+              if (!quote || typeof quote !== 'object') {
+                return;
+              }
+              
+              const last = quote.Last || quote.last || 0;
+              const bid = quote.Bid || quote.bid || 0;
+              const ask = quote.Ask || quote.ask || 0;
+              const volume = quote.Volume || quote.volume || 0;
+              
+              if (last === 0 && bid === 0 && ask === 0) {
+                return; // Skip invalid entries
+              }
+              
+              resultsDiv.innerHTML = '<div style="margin-bottom: 0.5rem; padding: 0.5rem; background: rgba(108,123,255,0.1); border-radius: 0.25rem;">' +
+                '<strong>' + symbol + '</strong> Last: $' + last.toFixed(2) + 
+                ' | Bid: $' + bid.toFixed(2) + ' | Ask: $' + ask.toFixed(2) +
+                (volume > 0 ? ' | Vol: ' + volume.toLocaleString() : '') +
+                ' <span style="color: var(--muted); font-size: 0.75rem;">' + time + '</span>' +
+                '</div>' + resultsDiv.innerHTML;
+            });
             
             // Keep only last 50 messages
             const messages = resultsDiv.querySelectorAll('div');
@@ -2162,7 +2330,11 @@ const marketDataPageContent = `
               messages[messages.length - 1].remove();
             }
           } catch (err) {
-            resultsDiv.innerHTML = '<div style="color: var(--danger);">Parse error: ' + err.message + '</div>' + resultsDiv.innerHTML;
+            console.error('Stream parse error:', err, 'Data:', event.data);
+            // Don't spam errors for heartbeat messages
+            if (!event.data.startsWith(':')) {
+              resultsDiv.innerHTML = '<div style="color: var(--danger);">Parse error: ' + escapeHtml(err.message) + '</div>' + resultsDiv.innerHTML;
+            }
           }
         };
         
