@@ -1967,13 +1967,14 @@ const marketDataPageContent = `
           const hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
           
           if (hasFinancial) {
+            // Use category scale to avoid date adapter requirement
             barsChart = new Chart(ctx, {
               type: 'candlestick',
               data: {
+                labels: labels,
                 datasets: [{
                   label: symbol,
-                  data: ohlcData.map((d, i) => ({
-                    x: labels[i],
+                  data: ohlcData.map(d => ({
                     o: d.o,
                     h: d.h,
                     l: d.l,
@@ -1990,6 +1991,7 @@ const marketDataPageContent = `
                 },
                 scales: {
                   x: { 
+                    type: 'category',
                     ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
                     grid: { color: 'rgba(255,255,255,0.08)' }
                   },
