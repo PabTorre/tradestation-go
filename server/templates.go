@@ -1910,40 +1910,28 @@ const marketDataPageContent = `
           
           const ctx = document.getElementById('bars-chart');
           
-          // Parse dates properly - handle both TimeStamp and Time fields, and various formats
+          // Parse dates properly - handle TradeStation format (TimeStamp as ISO string or Epoch as number)
           const parseBarTime = (bar) => {
-            // Try TimeStamp first (most common)
+            // TradeStation format: TimeStamp is ISO string, Epoch is milliseconds
             if (bar.TimeStamp) {
               const ts = bar.TimeStamp;
               if (typeof ts === 'string') {
-                // Try ISO format first
                 const date = new Date(ts);
                 if (!isNaN(date.getTime())) return date;
-                // Try epoch seconds (if it's a numeric string)
-                const epoch = parseFloat(ts);
-                if (!isNaN(epoch) && epoch > 0) {
-                  return new Date(epoch > 1e12 ? epoch : epoch * 1000);
-                }
-              } else if (typeof ts === 'number') {
-                // Epoch milliseconds or seconds
-                return new Date(ts > 1e12 ? ts : ts * 1000);
               }
             }
-            // Try Time field
+            // Fallback to Epoch (TradeStation provides this in milliseconds)
+            if (bar.Epoch !== undefined && bar.Epoch !== null) {
+              const epoch = typeof bar.Epoch === 'string' ? parseFloat(bar.Epoch) : bar.Epoch;
+              if (!isNaN(epoch) && epoch > 0) {
+                // Epoch is already in milliseconds in TradeStation format
+                return new Date(epoch);
+              }
+            }
+            // Last resort: try other common field names
             if (bar.Time) {
               const date = new Date(bar.Time);
               if (!isNaN(date.getTime())) return date;
-            }
-            if (bar.time) {
-              const date = new Date(bar.time);
-              if (!isNaN(date.getTime())) return date;
-            }
-            // Try Epoch field
-            if (bar.Epoch) {
-              const epoch = typeof bar.Epoch === 'string' ? parseFloat(bar.Epoch) : bar.Epoch;
-              if (!isNaN(epoch) && epoch > 0) {
-                return new Date(epoch > 1e12 ? epoch : epoch * 1000);
-              }
             }
             return new Date();
           };
@@ -1955,15 +1943,25 @@ const marketDataPageContent = `
             return date.toLocaleString();
           });
           
-          const ohlcData = reversedBars.map(b => ({
-            x: parseBarTime(b).getTime(),
-            o: parseFloat(b.Open || b.open || 0),
-            h: parseFloat(b.High || b.high || 0),
-            l: parseFloat(b.Low || b.low || 0),
-            c: parseFloat(b.Close || b.close || 0)
-          }));
+          // TradeStation format: OHLC fields are strings, need to parse them
+          const ohlcData = reversedBars.map(b => {
+            const open = parseFloat(b.Open || b.open || '0');
+            const high = parseFloat(b.High || b.high || '0');
+            const low = parseFloat(b.Low || b.low || '0');
+            const close = parseFloat(b.Close || b.close || '0');
+            return {
+              x: parseBarTime(b).getTime(),
+              o: isNaN(open) ? 0 : open,
+              h: isNaN(high) ? 0 : high,
+              l: isNaN(low) ? 0 : low,
+              c: isNaN(close) ? 0 : close
+            };
+          });
           
-          const volumes = reversedBars.map(b => parseFloat(b.TotalVolume || b.total_volume || b.Volume || b.volume || 0));
+          const volumes = reversedBars.map(b => {
+            const vol = parseFloat(b.TotalVolume || b.total_volume || b.Volume || b.volume || '0');
+            return isNaN(vol) ? 0 : vol;
+          });
           
           // Try to use candlestick chart if available, otherwise fall back to line chart
           const hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
