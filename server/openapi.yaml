@@ -336,7 +336,7 @@ paths:
         - name: status
           in: query
           required: false
-          description: Filter orders by status. Valid values: ACK (Received), OPN (Open), FPR (Partial Fill Alive), FLL (Filled), FLP (Partial Fill), CAN (Canceled), EXP (Expired), OUT (Out), REJ (Rejected), BRO (Broken), UCH (Replaced), UCN (Cancel Sent), TSC (Trade Server Canceled), RJC (Cancel Rejected), DON (Queued), RSN (Replace Sent), CND (Condition Met), OSO (OSO Order), SUS (Suspended), LAT (Too Late to Cancel)
+          description: "Filter orders by status. Valid values: ACK (Received), OPN (Open), FPR (Partial Fill Alive), FLL (Filled), FLP (Partial Fill), CAN (Canceled), EXP (Expired), OUT (Out), REJ (Rejected), BRO (Broken), UCH (Replaced), UCN (Cancel Sent), TSC (Trade Server Canceled), RJC (Cancel Rejected), DON (Queued), RSN (Replace Sent), CND (Condition Met), OSO (OSO Order), SUS (Suspended), LAT (Too Late to Cancel)"
           schema:
             type: string
             enum: [ACK, OPN, FPR, FLL, FLP, CAN, EXP, OUT, REJ, BRO, UCH, UCN, TSC, RJC, DON, RSN, CND, OSO, SUS, LAT]
