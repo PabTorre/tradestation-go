@@ -1338,6 +1338,18 @@ func main() {
 		}
 		json.NewEncoder(w).Encode(positions)
 	})
+	
+	// Orders page
+	mux.HandleFunc("/orders", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			nav := renderNav("/orders")
+			html := fmt.Sprintf(baseHTMLTemplate, "Orders", nav, ordersPageContent)
+			fmt.Fprint(w, html)
+			return
+		}
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	})
 
 	// Get port from environment or default to 3000
 	port := os.Getenv("PORT")
