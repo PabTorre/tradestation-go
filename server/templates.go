@@ -1804,18 +1804,7 @@ const marketDataPageContent = `
     </div>
     
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
     <script>
-      // Register financial chart if available
-      if (typeof Chart !== 'undefined' && Chart.register) {
-        try {
-          // chartjs-chart-financial auto-registers, but ensure it's loaded
-          if (Chart.controllers && Chart.controllers.candlestick) {
-          }
-        } catch (e) {
-          console.warn('Financial chart not available:', e);
-        }
-      }
       let currentTab = 'quotes';
       let quoteStreamEventSource = null;
       let barsStreamEventSource = null;
