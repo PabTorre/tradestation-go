@@ -623,37 +623,37 @@ func (api *API) GetIntradayBars(symbol string, interval BarInterval, barsBack in
 
 // Symbol represents symbol information
 type PriceFormat struct {
-	Format         string
-	Decimals       string
-	Fraction       string
-	SubFraction    string
-	IncrementStyle string
-	Increment      string
-	PointValue     string
+	Format         string `json:"Format,omitempty"`
+	Decimals       string `json:"Decimals,omitempty"`
+	Fraction       string `json:"Fraction,omitempty"`
+	SubFraction    string `json:"SubFraction,omitempty"`
+	IncrementStyle string `json:"IncrementStyle,omitempty"`
+	Increment      string `json:"Increment,omitempty"`
+	PointValue     string `json:"PointValue,omitempty"`
 }
 
 type QuantityFormat struct {
-	Format                string
-	Decimals              string
-	IncrementStyle        string
-	Increment             string
-	MinimumTradeQuantity string
+	Format                string `json:"Format,omitempty"`
+	Decimals              string `json:"Decimals,omitempty"`
+	IncrementStyle        string `json:"IncrementStyle,omitempty"`
+	Increment             string `json:"Increment,omitempty"`
+	MinimumTradeQuantity  string `json:"MinimumTradeQuantity,omitempty"`
 }
 
 type Symbol struct {
-	Symbol         string
-	Description    string
-	Exchange       string
-	Category       string
-	SubCategory    string
-	AssetType      string
-	Country        string
-	Currency       string
-	Root           string
-	Underlying     string
-	FutureType     string
-	PriceFormat    *PriceFormat
-	QuantityFormat *QuantityFormat
+	Symbol         string          `json:"Symbol,omitempty"`
+	Description    string          `json:"Description,omitempty"`
+	Exchange       string          `json:"Exchange,omitempty"`
+	Category       string          `json:"Category,omitempty"`
+	SubCategory    string          `json:"SubCategory,omitempty"`
+	AssetType      string          `json:"AssetType,omitempty"`
+	Country        string          `json:"Country,omitempty"`
+	Currency       string          `json:"Currency,omitempty"`
+	Root           string          `json:"Root,omitempty"`
+	Underlying     string          `json:"Underlying,omitempty"`
+	FutureType     string          `json:"FutureType,omitempty"`
+	PriceFormat    *PriceFormat    `json:"PriceFormat,omitempty"`
+	QuantityFormat *QuantityFormat `json:"QuantityFormat,omitempty"`
 	RawData        map[string]interface{} `json:"-"` // Store raw data for additional fields
 }
 
@@ -678,27 +678,34 @@ func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 			log.Error().Int("StatusCode", resp.StatusCode()).Strs("Symbols", batch).Msg("invalid response from /marketdata/symbols")
 			return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
 		}
+		
+		// Debug: log raw response for first batch only
+		if ii == 0 {
+			log.Debug().Str("raw_response", string(resp.Body())).Msg("raw symbols API response")
+		}
 
 		// Parse response body - could be an array or an object
 		var symbolsResp []map[string]interface{}
 		var rawResp map[string]interface{}
 		
-		// Try to unmarshal as array first
-		if err := json.Unmarshal(resp.Body(), &symbolsResp); err != nil {
-			// If that fails, try as an object (might be wrapped)
-			if err2 := json.Unmarshal(resp.Body(), &rawResp); err2 != nil {
-				log.Error().Err(err).Err(err2).Str("body", string(resp.Body())).Msg("failed to unmarshal symbols response")
-				return nil, fmt.Errorf("failed to unmarshal symbols response: %w", err)
-			}
-			
-			// Check if the object contains a "Symbols" array
-			if symbolsArray, ok := rawResp["Symbols"].([]interface{}); ok {
-				symbolsResp = make([]map[string]interface{}, len(symbolsArray))
-				for i, item := range symbolsArray {
-					if itemMap, ok := item.(map[string]interface{}); ok {
-						symbolsResp[i] = itemMap
-					}
+		// Try to unmarshal as object first (TradeStation returns {"Symbols": [...], "Errors": []})
+		if err := json.Unmarshal(resp.Body(), &rawResp); err != nil {
+			log.Error().Err(err).Str("body", string(resp.Body())).Msg("failed to unmarshal symbols response as object")
+			return nil, fmt.Errorf("failed to unmarshal symbols response: %w", err)
+		}
+		
+		// Check if the object contains a "Symbols" array (TradeStation format)
+		if symbolsArray, ok := rawResp["Symbols"].([]interface{}); ok {
+			symbolsResp = make([]map[string]interface{}, len(symbolsArray))
+			for i, item := range symbolsArray {
+				if itemMap, ok := item.(map[string]interface{}); ok {
+					symbolsResp[i] = itemMap
 				}
+			}
+		} else {
+			// Fallback: try as array directly
+			if err := json.Unmarshal(resp.Body(), &symbolsResp); err == nil && len(symbolsResp) > 0 {
+				// Successfully parsed as array
 			} else {
 				// If it's a single object, convert it to an array
 				if _, ok := rawResp["Symbol"].(string); ok || len(rawResp) > 0 {
