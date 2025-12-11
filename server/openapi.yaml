@@ -342,7 +342,7 @@ paths:
           example: FILLED
       responses:
         '200':
-          description: Array of orders (Note: TradeStation format is {"Orders": [...], "Errors": []}, but we return array directly for convenience)
+          description: "Array of orders (Note: TradeStation format is {\"Orders\": [...], \"Errors\": []}, but we return array directly for convenience)"
           content:
             application/json:
               schema:
