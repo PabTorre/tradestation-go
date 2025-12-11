@@ -923,7 +923,7 @@ func main() {
 		})
 	})
 	
-	// GET /api/v1/marketdata/symbols/{symbols} - Get symbol information
+	// GET /api/v1/marketdata/symbols/{symbols} - Get symbol information (returns TradeStation format)
 	apiV1.HandleFunc("/marketdata/symbols/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -941,17 +941,15 @@ func main() {
 			symbols[i] = strings.TrimSpace(symbols[i])
 		}
 		
-		symbolInfo, err := client.GetSymbols(symbols)
+		// Return raw TradeStation format
+		rawResponse, err := client.GetSymbolsRaw(symbols)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting symbol information: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"symbols": symbolInfo,
-			"count":   len(symbolInfo),
-		})
+		w.Write(rawResponse)
 	})
 	
 	// GET /api/v1/marketdata/options/expirations/{underlying} - Get option expirations

@@ -838,6 +838,14 @@ func (c *Client) GetSymbols(symbols []string) ([]*Symbol, error) {
 	return result, nil
 }
 
+// GetSymbolsRaw returns raw symbol information in TradeStation format
+func (c *Client) GetSymbolsRaw(symbols []string) ([]byte, error) {
+	if c.api == nil {
+		return nil, fmt.Errorf("tradestation API not initialized")
+	}
+	return c.api.GetSymbolsRaw(symbols)
+}
+
 // GetOptionExpirations retrieves available expiration dates for an underlying symbol
 func (c *Client) GetOptionExpirations(underlying string) ([]*OptionExpiration, error) {
 	if c.api == nil {

@@ -657,6 +657,58 @@ type Symbol struct {
 	RawData        map[string]interface{} `json:"-"` // Store raw data for additional fields
 }
 
+// GetSymbolsRaw retrieves raw symbol information from TradeStation API
+func (api *API) GetSymbolsRaw(symbols []string) ([]byte, error) {
+	api.CheckAuth()
+
+	limit := 100
+	var allSymbols []map[string]interface{}
+	var allErrors []interface{}
+
+	for ii := 0; ii < len(symbols); ii += limit {
+		batch := symbols[ii:min(ii+limit, len(symbols))]
+
+		resp, err := api.client.R().
+			Get(fmt.Sprintf("/marketdata/symbols/%s", strings.Join(batch, ",")))
+		if err != nil {
+			log.Error().Err(err).Msg("symbols request failed")
+			return nil, err
+		}
+		if resp.StatusCode() >= 400 {
+			log.Error().Int("StatusCode", resp.StatusCode()).Strs("Symbols", batch).Msg("invalid response from /marketdata/symbols")
+			return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+		}
+
+		var rawResp map[string]interface{}
+		if err := json.Unmarshal(resp.Body(), &rawResp); err != nil {
+			log.Error().Err(err).Str("body", string(resp.Body())).Msg("failed to unmarshal symbols response")
+			return nil, fmt.Errorf("failed to unmarshal symbols response: %w", err)
+		}
+
+		// Extract Symbols array
+		if symbolsArray, ok := rawResp["Symbols"].([]interface{}); ok {
+			for _, item := range symbolsArray {
+				if itemMap, ok := item.(map[string]interface{}); ok {
+					allSymbols = append(allSymbols, itemMap)
+				}
+			}
+		}
+
+		// Extract Errors array
+		if errorsArray, ok := rawResp["Errors"].([]interface{}); ok {
+			allErrors = append(allErrors, errorsArray...)
+		}
+	}
+
+	// Return in TradeStation format
+	response := map[string]interface{}{
+		"Symbols": allSymbols,
+		"Errors":  allErrors,
+	}
+
+	return json.Marshal(response)
+}
+
 // GetSymbols retrieves symbol information for the given symbols
 func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 	api.CheckAuth()
