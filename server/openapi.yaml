@@ -336,10 +336,11 @@ paths:
         - name: status
           in: query
           required: false
-          description: Filter orders by status (e.g., OPEN, FILLED, CANCELLED, EXP, OUT).
+          description: Filter orders by status. Valid values: ACK (Received), OPN (Open), FPR (Partial Fill Alive), FLL (Filled), FLP (Partial Fill), CAN (Canceled), EXP (Expired), OUT (Out), REJ (Rejected), BRO (Broken), UCH (Replaced), UCN (Cancel Sent), TSC (Trade Server Canceled), RJC (Cancel Rejected), DON (Queued), RSN (Replace Sent), CND (Condition Met), OSO (OSO Order), SUS (Suspended), LAT (Too Late to Cancel)
           schema:
             type: string
-          example: FILLED
+            enum: [ACK, OPN, FPR, FLL, FLP, CAN, EXP, OUT, REJ, BRO, UCH, UCN, TSC, RJC, DON, RSN, CND, OSO, SUS, LAT]
+          example: OPN
       responses:
         '200':
           description: "Array of orders (Note: TradeStation format is {\"Orders\": [...], \"Errors\": []}, but we return array directly for convenience)"
@@ -1261,29 +1262,74 @@ components:
 
     Position:
       type: object
+      description: Position information from TradeStation
       properties:
-        symbol:
+        AccountID:
+          type: string
+          description: TradeStation account ID
+        Symbol:
           type: string
           description: Trading symbol
-        quantity:
+        Quantity:
           type: integer
           description: Position quantity
-        average_price:
+        AveragePrice:
           type: number
           format: float
           description: Average entry price
-        current_price:
+        AssetType:
+          type: string
+          description: Asset type (e.g., STOCK, OPTION, FUTURE)
+        Last:
           type: number
           format: float
-          description: Current market price
-        market_value:
+          description: Last trade price
+        Bid:
+          type: number
+          format: float
+          description: Current bid price
+        Ask:
+          type: number
+          format: float
+          description: Current ask price
+        PositionID:
+          type: string
+          description: Position identifier
+        LongShort:
+          type: string
+          description: Position direction (Long or Short)
+        Timestamp:
+          type: string
+          format: date-time
+          description: Position timestamp
+        TodaysProfitLoss:
+          type: number
+          format: float
+          description: Today's profit/loss
+        TotalCost:
+          type: number
+          format: float
+          description: Total cost basis
+        MarketValue:
           type: number
           format: float
           description: Current market value
-        unrealized_pnl:
+        MarkToMarketPrice:
+          type: number
+          format: float
+          description: Mark-to-market price
+        UnrealizedProfitLoss:
           type: number
           format: float
           description: Unrealized profit/loss
+        UnrealizedProfitLossPercent:
+          type: number
+          format: float
+          description: Unrealized profit/loss percentage
+        UnrealizedProfitLossQty:
+          type: number
+          format: float
+          description: Unrealized profit/loss per quantity
 
     Error:
       type: object
@@ -1294,25 +1340,30 @@ components:
 
     Order:
       type: object
+      description: Order information from TradeStation
       properties:
+        AccountID:
+          type: string
+          description: TradeStation account ID
         OrderID:
           type: string
           description: Unique order identifier
-        Symbol:
+        Status:
           type: string
-          description: Trading symbol
+          description: "Order status: ACK (Received), OPN (Open), FPR (Partial Fill Alive), FLL (Filled), FLP (Partial Fill), CAN (Canceled), EXP (Expired), OUT (Out), REJ (Rejected), BRO (Broken), UCH (Replaced), UCN (Cancel Sent), TSC (Trade Server Canceled), RJC (Cancel Rejected), DON (Queued), RSN (Replace Sent), CND (Condition Met), OSO (OSO Order), SUS (Suspended), LAT (Too Late to Cancel)"
+          enum: [ACK, OPN, FPR, FLL, FLP, CAN, EXP, OUT, REJ, BRO, UCH, UCN, TSC, RJC, DON, RSN, CND, OSO, SUS, LAT]
+        StatusDescription:
+          type: string
+          description: Human-readable status description
+        OrderType:
+          type: string
+          description: Order type (e.g., Market, Limit, StopMarket, StopLimit)
+        TradeAction:
+          type: string
+          description: Trade action (BUY, SELL, BUYTOCOVER, SELLSHORT)
         Quantity:
           type: integer
           description: Order quantity
-        Status:
-          type: string
-          description: Order status (e.g., OPEN, FILLED, CANCELLED)
-        OrderType:
-          type: string
-          description: Order type (e.g., Market, Limit, StopMarket)
-        TradeAction:
-          type: string
-          description: Trade action (BUY, SELL, etc.)
         LimitPrice:
           type: number
           format: float
@@ -1321,6 +1372,67 @@ components:
           type: number
           format: float
           description: Stop price (if applicable)
+        FilledPrice:
+          type: number
+          format: float
+          description: Average filled price
+        CommissionFee:
+          type: number
+          format: float
+          description: Commission fee
+        OpenedDateTime:
+          type: string
+          format: date-time
+          description: Order opened timestamp
+        ClosedDateTime:
+          type: string
+          format: date-time
+          description: Order closed timestamp (if applicable)
+        GoodTillDate:
+          type: string
+          format: date-time
+          description: Good till date (if applicable)
+        Duration:
+          type: string
+          description: Time in force duration
+        GroupName:
+          type: string
+          description: Group order name (if part of a group)
+        Legs:
+          type: array
+          description: Order legs (for multi-leg orders)
+          items:
+            type: object
+            properties:
+              Symbol:
+                type: string
+              BuyOrSell:
+                type: string
+              QuantityOrdered:
+                type: integer
+              ExecQuantity:
+                type: integer
+              QuantityRemaining:
+                type: integer
+        ConditionalOrders:
+          type: array
+          description: Conditional orders (if applicable)
+        MarketActivationRules:
+          type: array
+          description: Market activation rules (if applicable)
+        AdvancedOptions:
+          type: string
+          description: Advanced order options
+        Routing:
+          type: string
+          description: Order routing
+        RejectReason:
+          type: string
+          description: Rejection reason (if rejected)
+        PriceUsedForBuyingPower:
+          type: number
+          format: float
+          description: Price used for buying power calculation
 
     OrderRequest:
       type: object
