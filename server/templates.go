@@ -2007,7 +2007,7 @@ const marketDataPageContent = `
           });
           
           // Try to use candlestick chart if available, otherwise fall back to line chart
-          const hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
+          let hasFinancial = typeof Chart !== 'undefined' && Chart.controllers && Chart.controllers.candlestick;
           
           console.log('Chart.js available:', typeof Chart !== 'undefined');
           console.log('Financial chart available:', hasFinancial);
