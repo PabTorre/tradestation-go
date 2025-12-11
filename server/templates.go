@@ -1403,23 +1403,37 @@ const ordersPageContent = `
               cancelBtn = '<button class="cancel-btn" onclick="cancelOrder(\'' + escapeHtml(orderId) + '\', \'' + escapeHtml(symbol) + '\')">Cancel</button>';
             }
             
-            // Group header row (if this is the first order in a new group)
-            let groupHeader = '';
-            let rowClass = '';
-            if (groupName && groupName !== lastGroupName) {
-              groupHeader = '<tr class="group-header-row"><td colspan="14" style="background: rgba(108,123,255,0.15); border-left: 3px solid var(--accent); padding: 0.75rem 1rem; font-weight: 600; color: var(--accent);">' +
-                '<span class="group-badge" style="font-size: 0.9rem;">Group: ' + escapeHtml(groupName) + '</span>' +
-                '</td></tr>';
-              rowClass = 'group-member-row';
+            // Determine if this is the first order in a new group
+            const isNewGroup = groupName && groupName !== lastGroupName;
+            const isGroupMember = groupName && groupName === lastGroupName;
+            const isUngrouped = !groupName;
+            
+            if (isNewGroup) {
               lastGroupName = groupName;
-            } else if (!groupName && lastGroupName) {
-              // Transition from grouped to ungrouped
+            } else if (isUngrouped && lastGroupName) {
+              // Transition from grouped to ungrouped - add spacing
               lastGroupName = null;
             }
             
-            html += groupHeader;
-            html += '<tr class="' + rowClass + '" data-group="' + escapeHtml(groupName) + '">' +
-              '<td><code>' + escapeHtml(orderId) + '</code></td>' +
+            // Build row with group indicator
+            let rowStyle = '';
+            let groupIndicator = '';
+            let groupLabel = '';
+            
+            if (groupName) {
+              // Colored vertical bar indicator on the left
+              rowStyle = 'border-left: 3px solid var(--accent); background: rgba(108,123,255,0.03);';
+              if (isNewGroup) {
+                // First row in group - show group label as a small badge
+                groupLabel = '<span class="group-indicator-badge" title="Group: ' + escapeHtml(groupName) + '">' + escapeHtml(groupName) + '</span>';
+              }
+            }
+            
+            html += '<tr data-group="' + escapeHtml(groupName) + '" style="' + rowStyle + '">' +
+              '<td style="position: relative;">' +
+              (groupLabel ? groupLabel : '') +
+              '<code>' + escapeHtml(orderId) + '</code>' +
+              '</td>' +
               '<td>' + escapeHtml(accountId) + '</td>' +
               '<td><code>' + escapeHtml(symbol) + '</code></td>' +
               '<td>' + escapeHtml(orderType) + '</td>' +
@@ -1607,15 +1621,33 @@ const ordersPageContent = `
         background: rgba(255,107,138,.25);
         border-color: var(--danger);
       }
-      .group-header-row {
-        border-top: 2px solid rgba(108,123,255,0.3);
+      .group-indicator-badge {
+        display: inline-block;
+        position: absolute;
+        left: -0.5rem;
+        top: 50%;
+        transform: translateY(-50%);
+        background: var(--accent);
+        color: var(--bg);
+        font-size: 0.65rem;
+        font-weight: 600;
+        padding: 0.15rem 0.4rem;
+        border-radius: 0.25rem;
+        white-space: nowrap;
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        z-index: 1;
+        pointer-events: none;
       }
-      .group-member-row {
-        border-left: 3px solid rgba(108,123,255,0.2);
+      tr[data-group]:not([data-group=""]) {
+        border-left: 3px solid var(--accent);
         background: rgba(108,123,255,0.03);
       }
-      .group-member-row:hover {
-        background: rgba(108,123,255,0.1);
+      tr[data-group]:not([data-group=""]):hover {
+        background: rgba(108,123,255,0.08);
+        border-left-color: var(--accent);
       }
       tr[data-group=""] {
         border-left: none;
@@ -1623,6 +1655,13 @@ const ordersPageContent = `
       }
       tr[data-group=""]:hover {
         background: rgba(108,123,255,.08);
+      }
+      /* Add subtle spacing between groups */
+      tr[data-group]:not([data-group=""]) + tr[data-group]:not([data-group=""]) {
+        border-top: 1px solid rgba(108,123,255,0.1);
+      }
+      tr[data-group]:not([data-group=""]) + tr[data-group=""] {
+        border-top: 1px solid rgba(255,255,255,0.05);
       }
     </style>
 `
