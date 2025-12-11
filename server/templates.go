@@ -2044,13 +2044,19 @@ const marketDataPageContent = `
           console.log('Labels sample:', labels.slice(0, 3));
           
           if (hasFinancial) {
-            // For candlestick charts with category scale, data should be array of OHLC objects (no x property)
+            // For candlestick charts with category scale, data should be array of OHLC objects
+            // chartjs-chart-financial expects: [{o, h, l, c}, ...] where values are numbers
             const candlestickData = ohlcData.map(d => ({
-              o: d.o,
-              h: d.h,
-              l: d.l,
-              c: d.c
+              o: Number(d.o),
+              h: Number(d.h),
+              l: Number(d.l),
+              c: Number(d.c)
             }));
+            
+            console.log('Candlestick data sample (first 3):', candlestickData.slice(0, 3));
+            console.log('Candlestick data types:', candlestickData.slice(0, 3).map(d => ({
+              o: typeof d.o, h: typeof d.h, l: typeof d.l, c: typeof d.c
+            })));
             
             try {
               barsChart = new Chart(ctx, {
