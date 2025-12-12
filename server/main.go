@@ -1155,11 +1155,11 @@ func main() {
 		}
 		
 		// Poll for bar updates and send them as SSE events
-		ticker := time.NewTicker(1 * time.Second)
+		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		
-		// Track last bar sent to avoid duplicates
-		var lastBarEpoch int64 = 0
+		// Track last bar sent to avoid sending exact duplicates
+		var lastBarHash string = ""
 		
 		for {
 			select {
@@ -1176,14 +1176,13 @@ func main() {
 				bar := barStreamSvc.GetLatestBar(symbol)
 				if bar != nil {
 					if bar.Close > 0 || bar.High > 0 || bar.Low > 0 || bar.Open > 0 {
-						// Only send if this is a new bar (check Epoch)
-						barEpoch := int64(0)
-						if bar.Epoch > 0 {
-							barEpoch = int64(bar.Epoch)
-						}
+						// Create a simple hash of the bar data to detect changes
+						barHash := fmt.Sprintf("%.2f:%.2f:%.2f:%.2f:%d", 
+							bar.Open, bar.High, bar.Low, bar.Close, int64(bar.Epoch))
 						
-						if barEpoch > lastBarEpoch {
-							lastBarEpoch = barEpoch
+						// Only send if bar data has changed
+						if barHash != lastBarHash {
+							lastBarHash = barHash
 							barJSON, err := json.Marshal(bar)
 							if err != nil {
 								logrus.Errorf("failed to marshal bar: %v", err)
