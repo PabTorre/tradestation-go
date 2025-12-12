@@ -1167,6 +1167,13 @@ func main() {
 				}
 				return
 			case <-ticker.C:
+				// Check if client is still connected before writing
+				select {
+				case <-ctx.Done():
+					return
+				default:
+				}
+				
 				bar := barStreamSvc.GetLatestBar(symbol)
 				if bar != nil {
 					if bar.Close > 0 || bar.High > 0 || bar.Low > 0 || bar.Open > 0 {
@@ -1175,7 +1182,11 @@ func main() {
 							logrus.Errorf("failed to marshal bar: %v", err)
 							fmt.Fprintf(w, ": heartbeat\n\n")
 						} else {
-							fmt.Fprintf(w, "data: %s\n\n", string(barJSON))
+							_, writeErr := fmt.Fprintf(w, "data: %s\n\n", string(barJSON))
+							if writeErr != nil {
+								logrus.Warnf("failed to write bar data to client: %v", writeErr)
+								return
+							}
 						}
 					} else {
 						fmt.Fprintf(w, ": heartbeat\n\n")

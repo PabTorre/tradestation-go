@@ -2647,8 +2647,24 @@ const marketDataPageContent = `
         
         barsStreamEventSource.onerror = (err) => {
           console.error('Bars stream error:', err);
-          statusText.textContent = 'Stream error - check console';
-          statusText.style.color = 'var(--danger)';
+          
+          // Check if the connection is closed
+          if (barsStreamEventSource.readyState === EventSource.CLOSED) {
+            statusText.textContent = 'Stream closed - attempting to reconnect...';
+            statusText.style.color = 'var(--warning)';
+            
+            // Attempt to reconnect after a short delay
+            setTimeout(() => {
+              if (barsStreamEventSource && barsStreamEventSource.readyState === EventSource.CLOSED) {
+                console.log('Attempting to reconnect bars stream...');
+                stopBarsStream();
+                startBarsStream();
+              }
+            }, 2000);
+          } else {
+            statusText.textContent = 'Stream error - check console';
+            statusText.style.color = 'var(--danger)';
+          }
         };
       }
       
