@@ -2099,7 +2099,7 @@ const marketDataPageContent = `
             '<th>Total Ticks</th><th>Unchanged Ticks</th><th>Unchanged Volume</th>' +
             '<th>Open Interest</th><th>Is Realtime</th><th>End of History</th>' +
             '</tr></thead><tbody>';
-          bars.slice(0, 20).reverse().forEach(bar => {
+          chronologicalBars.slice(-20).forEach(bar => {
             const date = parseBarTime(bar);
             const time = date.toLocaleString();
             const open = parseFloat(bar.Open || bar.open || 0);
