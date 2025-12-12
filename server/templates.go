@@ -1150,8 +1150,13 @@ const authPageContent = `
 
 const ordersPageContent = `
     <div class="card">
-      <h1>Order Management</h1>
-      <p class="muted">View and manage all TradeStation orders with filtering by status, symbol, account, and order type</p>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div>
+          <h1 style="margin: 0;">Order Management</h1>
+          <p class="muted" style="margin: 0.5rem 0 0 0;">View and manage all TradeStation orders with filtering by status, symbol, account, and order type</p>
+        </div>
+        <a href="/orders/test" class="btn btn-primary" style="text-decoration: none; display: inline-block;">Order Entry</a>
+      </div>
     </div>
     
     <div class="card">
@@ -2711,4 +2716,1082 @@ const marketDataPageContent = `
         display: block;
       }
     </style>
+`
+
+const orderTesterPageContent = `
+    <div class="card">
+      <h1>Order Placement Tester</h1>
+      <p class="muted">Interactive tool to test order placement endpoints. Preview orders before placing them.</p>
+    </div>
+    
+    <div class="card">
+      <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border);">
+        <button class="tab-btn active" onclick="switchOrderTab('single')" id="tab-single">Single Order</button>
+        <button class="tab-btn" onclick="switchOrderTab('bracket')" id="tab-bracket">Bracket Order</button>
+        <button class="tab-btn" onclick="switchOrderTab('oco')" id="tab-oco">OCO Order</button>
+        <button class="tab-btn" onclick="switchOrderTab('group')" id="tab-group">Group Order</button>
+        <button class="tab-btn" onclick="switchOrderTab('history')" id="tab-history">Order History</button>
+      </div>
+      
+      <!-- Single Order Tab -->
+      <div id="order-tab-single" class="tab-content active">
+        <h2>Single Order Form</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Account ID *</label>
+            <select id="single-account" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <option value="">Loading accounts...</option>
+            </select>
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol *</label>
+            <input type="text" id="single-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Quantity *</label>
+            <input type="number" id="single-quantity" placeholder="10" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Order Type *</label>
+            <select id="single-order-type" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;" onchange="updateSingleOrderFields()">
+              <option value="Market">Market</option>
+              <option value="Limit">Limit</option>
+              <option value="StopMarket">Stop Market</option>
+              <option value="StopLimit">Stop Limit</option>
+            </select>
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Trade Action *</label>
+            <select id="single-action" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <option value="BUY">BUY</option>
+              <option value="SELL">SELL</option>
+              <option value="BUYTOCOVER">BUY TO COVER</option>
+              <option value="SELLSHORT">SELL SHORT</option>
+            </select>
+          </div>
+          <div id="single-limit-price-container" style="display: none;">
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Limit Price *</label>
+            <input type="number" id="single-limit-price" step="0.01" placeholder="150.00" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div id="single-stop-price-container" style="display: none;">
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Stop Price *</label>
+            <input type="number" id="single-stop-price" step="0.01" placeholder="145.00" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Time In Force *</label>
+            <select id="single-duration" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <option value="DAY">DAY</option>
+              <option value="GTC" selected>GTC (Good Till Canceled)</option>
+              <option value="IOC">IOC (Immediate or Cancel)</option>
+              <option value="FOK">FOK (Fill or Kill)</option>
+            </select>
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Route</label>
+            <input type="text" id="single-route" placeholder="Intelligent" value="Intelligent" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+        </div>
+        <div style="display: flex; gap: 1rem;">
+          <button class="btn" onclick="previewSingleOrder()">Preview Order</button>
+          <button class="btn btn-primary" onclick="placeSingleOrder()">Place Order</button>
+        </div>
+        <div id="single-order-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- Bracket Order Tab -->
+      <div id="order-tab-bracket" class="tab-content">
+        <h2>Bracket Order Form</h2>
+        <p class="muted" style="margin-bottom: 1rem;">Place an entry order with stop loss and optional target. All orders are for the same symbol and side.</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Account ID *</label>
+            <select id="bracket-account" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <option value="">Loading accounts...</option>
+            </select>
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol *</label>
+            <input type="text" id="bracket-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Quantity *</label>
+            <input type="number" id="bracket-quantity" placeholder="10" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Entry Price (Limit) *</label>
+            <input type="number" id="bracket-entry" step="0.01" placeholder="150.00" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Stop Loss Price *</label>
+            <input type="number" id="bracket-stop" step="0.01" placeholder="145.00" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Target Price (Optional)</label>
+            <input type="number" id="bracket-target" step="0.01" placeholder="160.00" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+          </div>
+          <div>
+            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Time In Force *</label>
+            <select id="bracket-duration" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <option value="DAY">DAY</option>
+              <option value="GTC" selected>GTC (Good Till Canceled)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display: flex; gap: 1rem;">
+          <button class="btn" onclick="previewBracketOrder()">Preview Order</button>
+          <button class="btn btn-primary" onclick="placeBracketOrder()">Place Bracket Order</button>
+        </div>
+        <div id="bracket-order-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- OCO Order Tab -->
+      <div id="order-tab-oco" class="tab-content">
+        <h2>OCO (One-Cancels-Other) Order Form</h2>
+        <p class="muted" style="margin-bottom: 1rem;">Place multiple orders where if one is filled, the others are cancelled. Minimum 2 orders required.</p>
+        <div style="margin-bottom: 1rem;">
+          <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Account ID *</label>
+          <select id="oco-account" style="width: 100%; max-width: 300px; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; margin-bottom: 1rem;">
+            <option value="">Loading accounts...</option>
+          </select>
+        </div>
+        <div id="oco-orders-container">
+          <div class="oco-order-item" style="margin-bottom: 1rem; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);">
+            <h3 style="font-size: 0.9rem; margin-bottom: 0.75rem; color: var(--muted);">Order 1</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol *</label>
+                <input type="text" class="oco-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Quantity *</label>
+                <input type="number" class="oco-quantity" placeholder="10" min="1" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Order Type *</label>
+                <select class="oco-order-type" onchange="updateOCOOrderFields(this)" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+                  <option value="Market">Market</option>
+                  <option value="Limit">Limit</option>
+                  <option value="StopMarket">Stop Market</option>
+                  <option value="StopLimit">Stop Limit</option>
+                </select>
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Trade Action *</label>
+                <select class="oco-action" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+                  <option value="BUY">BUY</option>
+                  <option value="SELL">SELL</option>
+                  <option value="BUYTOCOVER">BUY TO COVER</option>
+                  <option value="SELLSHORT">SELL SHORT</option>
+                </select>
+              </div>
+              <div class="oco-limit-price-container" style="display: none;">
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Limit Price</label>
+                <input type="number" class="oco-limit-price" step="0.01" placeholder="150.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              </div>
+              <div class="oco-stop-price-container" style="display: none;">
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Stop Price</label>
+                <input type="number" class="oco-stop-price" step="0.01" placeholder="145.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Time In Force</label>
+                <select class="oco-duration" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+                  <option value="DAY">DAY</option>
+                  <option value="GTC" selected>GTC</option>
+                  <option value="IOC">IOC</option>
+                  <option value="FOK">FOK</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+          <button class="btn" onclick="addOCOOrder()">Add Order</button>
+          <button class="btn" onclick="removeOCOOrder()">Remove Last Order</button>
+        </div>
+        <div style="display: flex; gap: 1rem;">
+          <button class="btn" onclick="previewOCOOrder()">Preview Order</button>
+          <button class="btn btn-primary" onclick="placeOCOOrder()">Place OCO Order</button>
+        </div>
+        <div id="oco-order-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- Group Order Tab -->
+      <div id="order-tab-group" class="tab-content">
+        <h2>Group Order Form (NORMAL)</h2>
+        <p class="muted" style="margin-bottom: 1rem;">Place multiple independent orders together. All orders are placed but are independent - filling one does not cancel others.</p>
+        <div style="margin-bottom: 1rem;">
+          <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Account ID *</label>
+          <select id="group-account" style="width: 100%; max-width: 300px; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; margin-bottom: 1rem;">
+            <option value="">Loading accounts...</option>
+          </select>
+        </div>
+        <div id="group-orders-container">
+          <div class="group-order-item" style="margin-bottom: 1rem; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);">
+            <h3 style="font-size: 0.9rem; margin-bottom: 0.75rem; color: var(--muted);">Order 1</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol *</label>
+                <input type="text" class="group-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Quantity *</label>
+                <input type="number" class="group-quantity" placeholder="10" min="1" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Order Type *</label>
+                <select class="group-order-type" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+                  <option value="Market">Market</option>
+                  <option value="Limit">Limit</option>
+                  <option value="StopMarket">Stop Market</option>
+                  <option value="StopLimit">Stop Limit</option>
+                </select>
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Trade Action *</label>
+                <select class="group-action" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+                  <option value="BUY">BUY</option>
+                  <option value="SELL">SELL</option>
+                  <option value="BUYTOCOVER">BUY TO COVER</option>
+                  <option value="SELLSHORT">SELL SHORT</option>
+                </select>
+              </div>
+              <div class="group-limit-price-container" style="display: none;">
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Limit Price</label>
+                <input type="number" class="group-limit-price" step="0.01" placeholder="150.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              </div>
+              <div class="group-stop-price-container" style="display: none;">
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Stop Price</label>
+                <input type="number" class="group-stop-price" step="0.01" placeholder="145.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              </div>
+              <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Time In Force</label>
+                <select class="group-duration" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+                  <option value="DAY">DAY</option>
+                  <option value="GTC" selected>GTC</option>
+                  <option value="IOC">IOC</option>
+                  <option value="FOK">FOK</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+          <button class="btn" onclick="addGroupOrder()">Add Order</button>
+          <button class="btn" onclick="removeGroupOrder()">Remove Last Order</button>
+        </div>
+        <div style="display: flex; gap: 1rem;">
+          <button class="btn" onclick="previewGroupOrder()">Preview Order</button>
+          <button class="btn btn-primary" onclick="placeGroupOrder()">Place Group Order</button>
+        </div>
+        <div id="group-order-results" style="margin-top: 1rem;"></div>
+      </div>
+      
+      <!-- Order History Tab -->
+      <div id="order-tab-history" class="tab-content">
+        <h2>Recent Test Orders</h2>
+        <div style="margin-bottom: 1rem;">
+          <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Account ID</label>
+          <select id="history-account" style="width: 100%; max-width: 300px; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; margin-bottom: 1rem;">
+            <option value="">All Accounts</option>
+          </select>
+          <button class="btn btn-primary" onclick="loadOrderHistory()">Refresh Orders</button>
+        </div>
+        <div id="order-history-results"></div>
+      </div>
+    </div>
+    
+    <script>
+      let accounts = [];
+      let orderHistory = [];
+      
+      // Load accounts on page load
+      async function loadAccounts() {
+        try {
+          const response = await fetch('/api/v1/accounts');
+          if (response.ok) {
+            accounts = await response.json();
+            updateAccountSelects();
+          }
+        } catch (err) {
+          console.error('Failed to load accounts:', err);
+        }
+      }
+      
+      function updateAccountSelects() {
+        const selects = ['single-account', 'bracket-account', 'oco-account', 'group-account', 'history-account'];
+        selects.forEach(selectId => {
+          const select = document.getElementById(selectId);
+          if (select) {
+            select.innerHTML = selectId === 'history-account' ? '<option value="">All Accounts</option>' : '<option value="">Select Account...</option>';
+            accounts.forEach(acc => {
+              const option = document.createElement('option');
+              option.value = acc.AccountID;
+              option.textContent = acc.AccountID + (acc.AccountAlias ? ' (' + acc.AccountAlias + ')' : '');
+              select.appendChild(option);
+            });
+          }
+        });
+      }
+      
+      function switchOrderTab(tabName) {
+        document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById('order-tab-' + tabName).classList.add('active');
+        document.getElementById('tab-' + tabName).classList.add('active');
+        
+        if (tabName === 'history') {
+          loadOrderHistory();
+        }
+      }
+      
+      function updateSingleOrderFields() {
+        const orderType = document.getElementById('single-order-type').value;
+        const limitContainer = document.getElementById('single-limit-price-container');
+        const stopContainer = document.getElementById('single-stop-price-container');
+        
+        limitContainer.style.display = (orderType === 'Limit' || orderType === 'StopLimit') ? 'block' : 'none';
+        stopContainer.style.display = (orderType === 'StopMarket' || orderType === 'StopLimit') ? 'block' : 'none';
+      }
+      
+      function buildOrderRequest(accountId, symbol, quantity, orderType, action, limitPrice, stopPrice, duration, route) {
+        const order = {
+          AccountID: accountId,
+          Symbol: symbol.toUpperCase(),
+          Quantity: String(quantity),
+          OrderType: orderType,
+          TradeAction: action,
+          TimeInForce: {
+            Duration: duration
+          }
+        };
+        
+        if (route) {
+          order.Route = route;
+        }
+        
+        if (limitPrice && (orderType === 'Limit' || orderType === 'StopLimit')) {
+          order.LimitPrice = String(limitPrice);
+        }
+        
+        if (stopPrice && (orderType === 'StopMarket' || orderType === 'StopLimit')) {
+          order.StopPrice = String(stopPrice);
+        }
+        
+        return order;
+      }
+      
+      async function previewSingleOrder() {
+        const accountId = document.getElementById('single-account').value;
+        const symbol = document.getElementById('single-symbol').value.trim();
+        const quantity = document.getElementById('single-quantity').value;
+        const orderType = document.getElementById('single-order-type').value;
+        const action = document.getElementById('single-action').value;
+        const limitPrice = document.getElementById('single-limit-price').value;
+        const stopPrice = document.getElementById('single-stop-price').value;
+        const duration = document.getElementById('single-duration').value;
+        const route = document.getElementById('single-route').value.trim() || 'Intelligent';
+        
+        if (!accountId || !symbol || !quantity) {
+          alert('Please fill in all required fields');
+          return;
+        }
+        
+        if ((orderType === 'Limit' || orderType === 'StopLimit') && !limitPrice) {
+          alert('Limit price is required for ' + orderType + ' orders');
+          return;
+        }
+        
+        if ((orderType === 'StopMarket' || orderType === 'StopLimit') && !stopPrice) {
+          alert('Stop price is required for ' + orderType + ' orders');
+          return;
+        }
+        
+        const order = buildOrderRequest(accountId, symbol, quantity, orderType, action, limitPrice, stopPrice, duration, route);
+        
+        const resultsDiv = document.getElementById('single-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Previewing order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders/confirm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(order)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok) {
+            let html = '<div style="padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);">';
+            html += '<h3 style="margin-top: 0;">Order Preview</h3>';
+            html += '<table style="width: 100%; border-collapse: collapse;">';
+            html += '<tr><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);"><strong>Symbol:</strong></td><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">' + (data.Symbol || order.Symbol) + '</td></tr>';
+            html += '<tr><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);"><strong>Quantity:</strong></td><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">' + (data.Quantity || order.Quantity) + '</td></tr>';
+            html += '<tr><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);"><strong>Trade Action:</strong></td><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">' + (data.TradeAction || order.TradeAction) + '</td></tr>';
+            html += '<tr><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);"><strong>Estimated Price:</strong></td><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">$' + (data.EstimatedPrice || data.EstimatedPriceDisplay || 'N/A') + '</td></tr>';
+            html += '<tr><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);"><strong>Estimated Cost:</strong></td><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">$' + (data.EstimatedCost || data.EstimatedCostDisplay || 'N/A') + '</td></tr>';
+            html += '<tr><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);"><strong>Estimated Commission:</strong></td><td style="padding: 0.5rem; border-bottom: 1px solid var(--border);">$' + (data.EstimatedCommission || data.EstimatedCommissionDisplay || 'N/A') + '</td></tr>';
+            if (data.SummaryMessage) {
+              html += '<tr><td colspan="2" style="padding: 0.5rem;"><strong>Summary:</strong> ' + escapeHtml(data.SummaryMessage) + '</td></tr>';
+            }
+            html += '</table></div>';
+            resultsDiv.innerHTML = html;
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          document.getElementById('single-order-results').innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      async function placeSingleOrder() {
+        const accountId = document.getElementById('single-account').value;
+        const symbol = document.getElementById('single-symbol').value.trim();
+        const quantity = document.getElementById('single-quantity').value;
+        const orderType = document.getElementById('single-order-type').value;
+        const action = document.getElementById('single-action').value;
+        const limitPrice = document.getElementById('single-limit-price').value;
+        const stopPrice = document.getElementById('single-stop-price').value;
+        const duration = document.getElementById('single-duration').value;
+        const route = document.getElementById('single-route').value.trim() || 'Intelligent';
+        
+        if (!accountId || !symbol || !quantity) {
+          alert('Please fill in all required fields');
+          return;
+        }
+        
+        if ((orderType === 'Limit' || orderType === 'StopLimit') && !limitPrice) {
+          alert('Limit price is required for ' + orderType + ' orders');
+          return;
+        }
+        
+        if ((orderType === 'StopMarket' || orderType === 'StopLimit') && !stopPrice) {
+          alert('Stop price is required for ' + orderType + ' orders');
+          return;
+        }
+        
+        const order = buildOrderRequest(accountId, symbol, quantity, orderType, action, limitPrice, stopPrice, duration, route);
+        
+        const resultsDiv = document.getElementById('single-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Placing order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(order)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok) {
+            let html = '<div style="padding: 1rem; background: rgba(92,227,185,0.1); border-radius: 0.5rem; border: 1px solid var(--positive); color: var(--positive);">';
+            html += '<strong>✓ Order Placed Successfully</strong><br>';
+            html += 'Order ID: ' + (data.OrderID || 'N/A') + '<br>';
+            html += 'Status: ' + (data.Status || data.StatusDescription || 'N/A');
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+            
+            // Add to history
+            orderHistory.unshift({
+              orderId: data.OrderID,
+              accountId: accountId,
+              symbol: symbol,
+              quantity: quantity,
+              orderType: orderType,
+              action: action,
+              status: data.Status || 'UNKNOWN',
+              timestamp: new Date().toISOString()
+            });
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      async function placeBracketOrder() {
+        const accountId = document.getElementById('bracket-account').value;
+        const symbol = document.getElementById('bracket-symbol').value.trim();
+        const quantity = document.getElementById('bracket-quantity').value;
+        const entry = document.getElementById('bracket-entry').value;
+        const stop = document.getElementById('bracket-stop').value;
+        const target = document.getElementById('bracket-target').value;
+        
+        if (!accountId || !symbol || !quantity || !entry || !stop) {
+          alert('Please fill in all required fields');
+          return;
+        }
+        
+        const bracketRequest = {
+          account_id: accountId,
+          symbol: symbol,
+          quantity: parseInt(quantity),
+          entry: parseFloat(entry),
+          stop: parseFloat(stop)
+        };
+        
+        if (target) {
+          bracketRequest.target = parseFloat(target);
+        }
+        
+        const resultsDiv = document.getElementById('bracket-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Placing bracket order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders/bracket', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bracketRequest)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok) {
+            let html = '<div style="padding: 1rem; background: rgba(92,227,185,0.1); border-radius: 0.5rem; border: 1px solid var(--positive); color: var(--positive);">';
+            html += '<strong>✓ Bracket Order Placed Successfully</strong><br>';
+            if (Array.isArray(data)) {
+              html += 'Orders placed: ' + data.length + '<br>';
+              data.forEach((order, idx) => {
+                html += 'Order ' + (idx + 1) + ' ID: ' + (order.OrderID || 'N/A') + '<br>';
+              });
+            }
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      async function previewBracketOrder() {
+        const accountId = document.getElementById('bracket-account').value;
+        const symbol = document.getElementById('bracket-symbol').value.trim();
+        const quantity = document.getElementById('bracket-quantity').value;
+        const entry = document.getElementById('bracket-entry').value;
+        const stop = document.getElementById('bracket-stop').value;
+        const target = document.getElementById('bracket-target').value;
+        const duration = document.getElementById('bracket-duration').value;
+        
+        if (!accountId || !symbol || !quantity || !entry || !stop) {
+          alert('Please fill in all required fields');
+          return;
+        }
+        
+        const orders = [
+          buildOrderRequest(accountId, symbol, quantity, 'Limit', 'BUY', entry, null, duration, 'Intelligent'),
+          buildOrderRequest(accountId, symbol, quantity, 'StopMarket', 'SELL', null, stop, duration, 'Intelligent')
+        ];
+        
+        if (target) {
+          orders.push(buildOrderRequest(accountId, symbol, quantity, 'Limit', 'SELL', target, null, duration, 'Intelligent'));
+        }
+        
+        const groupRequest = {
+          Type: 'BRK',
+          Orders: orders
+        };
+        
+        const resultsDiv = document.getElementById('bracket-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Previewing bracket order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders/confirm-group', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(groupRequest)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok && data.Confirmations) {
+            let html = '<div style="padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);">';
+            html += '<h3 style="margin-top: 0;">Bracket Order Preview</h3>';
+            data.Confirmations.forEach((conf, idx) => {
+              html += '<div style="margin-bottom: 1rem; padding: 0.75rem; background: var(--bg); border-radius: 0.5rem;">';
+              html += '<strong>Order ' + (idx + 1) + ':</strong><br>';
+              html += 'Estimated Cost: $' + (conf.EstimatedCost || conf.EstimatedCostDisplay || 'N/A') + '<br>';
+              html += 'Estimated Commission: $' + (conf.EstimatedCommission || conf.EstimatedCommissionDisplay || 'N/A');
+              if (conf.SummaryMessage) {
+                html += '<br>Summary: ' + escapeHtml(conf.SummaryMessage);
+              }
+              html += '</div>';
+            });
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      function addOCOOrder() {
+        const container = document.getElementById('oco-orders-container');
+        const orderCount = container.children.length + 1;
+        const orderDiv = document.createElement('div');
+        orderDiv.className = 'oco-order-item';
+        orderDiv.style.cssText = 'margin-bottom: 1rem; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);';
+        orderDiv.innerHTML = '<h3 style="font-size: 0.9rem; margin-bottom: 0.75rem; color: var(--muted);">Order ' + orderCount + '</h3>' +
+          '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol *</label>' +
+          '<input type="text" class="oco-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;"></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Quantity *</label>' +
+          '<input type="number" class="oco-quantity" placeholder="10" min="1" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;"></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Order Type *</label>' +
+          '<select class="oco-order-type" onchange="updateOCOOrderFields(this)" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">' +
+          '<option value="Market">Market</option><option value="Limit">Limit</option><option value="StopMarket">Stop Market</option><option value="StopLimit">Stop Limit</option></select></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Trade Action *</label>' +
+          '<select class="oco-action" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">' +
+          '<option value="BUY">BUY</option><option value="SELL">SELL</option><option value="BUYTOCOVER">BUY TO COVER</option><option value="SELLSHORT">SELL SHORT</option></select></div>' +
+          '<div class="oco-limit-price-container" style="display: none;"><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Limit Price</label>' +
+          '<input type="number" class="oco-limit-price" step="0.01" placeholder="150.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;"></div>' +
+          '<div class="oco-stop-price-container" style="display: none;"><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Stop Price</label>' +
+          '<input type="number" class="oco-stop-price" step="0.01" placeholder="145.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;"></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Time In Force</label>' +
+          '<select class="oco-duration" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">' +
+          '<option value="DAY">DAY</option><option value="GTC" selected>GTC</option><option value="IOC">IOC</option><option value="FOK">FOK</option></select></div>' +
+          '</div>';
+        container.appendChild(orderDiv);
+      }
+      
+      function removeOCOOrder() {
+        const container = document.getElementById('oco-orders-container');
+        if (container.children.length > 1) {
+          container.removeChild(container.lastChild);
+        }
+      }
+      
+      function updateOCOOrderFields(select) {
+        const orderItem = select.closest('.oco-order-item');
+        const orderType = select.value;
+        const limitContainer = orderItem.querySelector('.oco-limit-price-container');
+        const stopContainer = orderItem.querySelector('.oco-stop-price-container');
+        
+        limitContainer.style.display = (orderType === 'Limit' || orderType === 'StopLimit') ? 'block' : 'none';
+        stopContainer.style.display = (orderType === 'StopMarket' || orderType === 'StopLimit') ? 'block' : 'none';
+      }
+      
+      function collectOCOOrders() {
+        const accountId = document.getElementById('oco-account').value;
+        const orders = [];
+        const orderItems = document.querySelectorAll('.oco-order-item');
+        
+        orderItems.forEach(item => {
+          const symbol = item.querySelector('.oco-symbol').value.trim();
+          const quantity = item.querySelector('.oco-quantity').value;
+          const orderType = item.querySelector('.oco-order-type').value;
+          const action = item.querySelector('.oco-action').value;
+          const limitPrice = item.querySelector('.oco-limit-price')?.value;
+          const stopPrice = item.querySelector('.oco-stop-price')?.value;
+          const duration = item.querySelector('.oco-duration').value;
+          
+          if (symbol && quantity) {
+            orders.push(buildOrderRequest(accountId, symbol, quantity, orderType, action, limitPrice, stopPrice, duration, 'Intelligent'));
+          }
+        });
+        
+        return orders;
+      }
+      
+      async function placeOCOOrder() {
+        const accountId = document.getElementById('oco-account').value;
+        if (!accountId) {
+          alert('Please select an account');
+          return;
+        }
+        
+        const orders = collectOCOOrders();
+        if (orders.length < 2) {
+          alert('OCO orders require at least 2 orders');
+          return;
+        }
+        
+        const groupRequest = {
+          Type: 'OCO',
+          Orders: orders
+        };
+        
+        const resultsDiv = document.getElementById('oco-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Placing OCO order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders/oco', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(groupRequest)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok) {
+            let html = '<div style="padding: 1rem; background: rgba(92,227,185,0.1); border-radius: 0.5rem; border: 1px solid var(--positive); color: var(--positive);">';
+            html += '<strong>✓ OCO Order Placed Successfully</strong><br>';
+            if (Array.isArray(data)) {
+              html += 'Orders placed: ' + data.length + '<br>';
+              data.forEach((order, idx) => {
+                html += 'Order ' + (idx + 1) + ' ID: ' + (order.OrderID || 'N/A') + '<br>';
+              });
+            }
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      async function previewOCOOrder() {
+        const accountId = document.getElementById('oco-account').value;
+        if (!accountId) {
+          alert('Please select an account');
+          return;
+        }
+        
+        const orders = collectOCOOrders();
+        if (orders.length < 2) {
+          alert('OCO orders require at least 2 orders');
+          return;
+        }
+        
+        const groupRequest = {
+          Type: 'OCO',
+          Orders: orders
+        };
+        
+        const resultsDiv = document.getElementById('oco-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Previewing OCO order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders/confirm-group', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(groupRequest)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok && data.Confirmations) {
+            let html = '<div style="padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);">';
+            html += '<h3 style="margin-top: 0;">OCO Order Preview</h3>';
+            data.Confirmations.forEach((conf, idx) => {
+              html += '<div style="margin-bottom: 1rem; padding: 0.75rem; background: var(--bg); border-radius: 0.5rem;">';
+              html += '<strong>Order ' + (idx + 1) + ':</strong><br>';
+              html += 'Estimated Cost: $' + (conf.EstimatedCost || conf.EstimatedCostDisplay || 'N/A') + '<br>';
+              html += 'Estimated Commission: $' + (conf.EstimatedCommission || conf.EstimatedCommissionDisplay || 'N/A');
+              if (conf.SummaryMessage) {
+                html += '<br>Summary: ' + escapeHtml(conf.SummaryMessage);
+              }
+              html += '</div>';
+            });
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      function addGroupOrder() {
+        const container = document.getElementById('group-orders-container');
+        const orderCount = container.children.length + 1;
+        const orderDiv = document.createElement('div');
+        orderDiv.className = 'group-order-item';
+        orderDiv.style.cssText = 'margin-bottom: 1rem; padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);';
+        orderDiv.innerHTML = '<h3 style="font-size: 0.9rem; margin-bottom: 0.75rem; color: var(--muted);">Order ' + orderCount + '</h3>' +
+          '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol *</label>' +
+          '<input type="text" class="group-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;"></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Quantity *</label>' +
+          '<input type="number" class="group-quantity" placeholder="10" min="1" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;"></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Order Type *</label>' +
+          '<select class="group-order-type" onchange="updateGroupOrderFields(this)" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">' +
+          '<option value="Market">Market</option><option value="Limit">Limit</option><option value="StopMarket">Stop Market</option><option value="StopLimit">Stop Limit</option></select></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Trade Action *</label>' +
+          '<select class="group-action" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">' +
+          '<option value="BUY">BUY</option><option value="SELL">SELL</option><option value="BUYTOCOVER">BUY TO COVER</option><option value="SELLSHORT">SELL SHORT</option></select></div>' +
+          '<div class="group-limit-price-container" style="display: none;"><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Limit Price</label>' +
+          '<input type="number" class="group-limit-price" step="0.01" placeholder="150.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;"></div>' +
+          '<div class="group-stop-price-container" style="display: none;"><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Stop Price</label>' +
+          '<input type="number" class="group-stop-price" step="0.01" placeholder="145.00" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;"></div>' +
+          '<div><label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Time In Force</label>' +
+          '<select class="group-duration" style="width: 100%; padding: 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">' +
+          '<option value="DAY">DAY</option><option value="GTC" selected>GTC</option><option value="IOC">IOC</option><option value="FOK">FOK</option></select></div>' +
+          '</div>';
+        container.appendChild(orderDiv);
+      }
+      
+      function removeGroupOrder() {
+        const container = document.getElementById('group-orders-container');
+        if (container.children.length > 1) {
+          container.removeChild(container.lastChild);
+        }
+      }
+      
+      function updateGroupOrderFields(select) {
+        const orderItem = select.closest('.group-order-item');
+        const orderType = select.value;
+        const limitContainer = orderItem.querySelector('.group-limit-price-container');
+        const stopContainer = orderItem.querySelector('.group-stop-price-container');
+        
+        limitContainer.style.display = (orderType === 'Limit' || orderType === 'StopLimit') ? 'block' : 'none';
+        stopContainer.style.display = (orderType === 'StopMarket' || orderType === 'StopLimit') ? 'block' : 'none';
+      }
+      
+      function collectGroupOrders() {
+        const accountId = document.getElementById('group-account').value;
+        const orders = [];
+        const orderItems = document.querySelectorAll('.group-order-item');
+        
+        orderItems.forEach(item => {
+          const symbol = item.querySelector('.group-symbol').value.trim();
+          const quantity = item.querySelector('.group-quantity').value;
+          const orderType = item.querySelector('.group-order-type').value;
+          const action = item.querySelector('.group-action').value;
+          const limitPrice = item.querySelector('.group-limit-price')?.value;
+          const stopPrice = item.querySelector('.group-stop-price')?.value;
+          const duration = item.querySelector('.group-duration').value;
+          
+          if (symbol && quantity) {
+            orders.push(buildOrderRequest(accountId, symbol, quantity, orderType, action, limitPrice, stopPrice, duration, 'Intelligent'));
+          }
+        });
+        
+        return orders;
+      }
+      
+      async function placeGroupOrder() {
+        const accountId = document.getElementById('group-account').value;
+        if (!accountId) {
+          alert('Please select an account');
+          return;
+        }
+        
+        const orders = collectGroupOrders();
+        if (orders.length === 0) {
+          alert('Please add at least one order');
+          return;
+        }
+        
+        const groupRequest = {
+          Type: 'NORMAL',
+          Orders: orders
+        };
+        
+        const resultsDiv = document.getElementById('group-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Placing group order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders/group', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(groupRequest)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok) {
+            let html = '<div style="padding: 1rem; background: rgba(92,227,185,0.1); border-radius: 0.5rem; border: 1px solid var(--positive); color: var(--positive);">';
+            html += '<strong>✓ Group Order Placed Successfully</strong><br>';
+            if (data.orders && Array.isArray(data.orders)) {
+              html += 'Orders placed: ' + data.orders.length + '<br>';
+              data.orders.forEach((order, idx) => {
+                html += 'Order ' + (idx + 1) + ' ID: ' + (order.OrderID || 'N/A') + '<br>';
+              });
+            } else if (Array.isArray(data)) {
+              html += 'Orders placed: ' + data.length + '<br>';
+              data.forEach((order, idx) => {
+                html += 'Order ' + (idx + 1) + ' ID: ' + (order.OrderID || 'N/A') + '<br>';
+              });
+            }
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      async function previewGroupOrder() {
+        const accountId = document.getElementById('group-account').value;
+        if (!accountId) {
+          alert('Please select an account');
+          return;
+        }
+        
+        const orders = collectGroupOrders();
+        if (orders.length === 0) {
+          alert('Please add at least one order');
+          return;
+        }
+        
+        const groupRequest = {
+          Type: 'NORMAL',
+          Orders: orders
+        };
+        
+        const resultsDiv = document.getElementById('group-order-results');
+        resultsDiv.innerHTML = '<p class="muted">Previewing group order...</p>';
+        
+        try {
+          const response = await fetch('/api/v1/orders/confirm-group', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(groupRequest)
+          });
+          
+          const data = await response.json();
+          
+          if (response.ok && data.Confirmations) {
+            let html = '<div style="padding: 1rem; background: var(--panel-alt); border-radius: 0.5rem; border: 1px solid var(--border);">';
+            html += '<h3 style="margin-top: 0;">Group Order Preview</h3>';
+            data.Confirmations.forEach((conf, idx) => {
+              html += '<div style="margin-bottom: 1rem; padding: 0.75rem; background: var(--bg); border-radius: 0.5rem;">';
+              html += '<strong>Order ' + (idx + 1) + ':</strong><br>';
+              html += 'Estimated Cost: $' + (conf.EstimatedCost || conf.EstimatedCostDisplay || 'N/A') + '<br>';
+              html += 'Estimated Commission: $' + (conf.EstimatedCommission || conf.EstimatedCommissionDisplay || 'N/A');
+              if (conf.SummaryMessage) {
+                html += '<br>Summary: ' + escapeHtml(conf.SummaryMessage);
+              }
+              html += '</div>';
+            });
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+          } else {
+            resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(data.error || 'Unknown error') + '</div>';
+          }
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      async function loadOrderHistory() {
+        const accountId = document.getElementById('history-account').value;
+        const resultsDiv = document.getElementById('order-history-results');
+        resultsDiv.innerHTML = '<p class="muted">Loading orders...</p>';
+        
+        try {
+          let allOrders = [];
+          
+          if (accountId) {
+            const response = await fetch('/api/v1/accounts/' + encodeURIComponent(accountId) + '/orders');
+            if (response.ok) {
+              allOrders = await response.json();
+            }
+          } else {
+            for (const acc of accounts) {
+              try {
+                const response = await fetch('/api/v1/accounts/' + encodeURIComponent(acc.AccountID) + '/orders');
+                if (response.ok) {
+                  const orders = await response.json();
+                  allOrders = allOrders.concat(orders);
+                }
+              } catch (err) {
+                console.error('Failed to load orders for account', acc.AccountID, err);
+              }
+            }
+          }
+          
+          if (allOrders.length === 0) {
+            resultsDiv.innerHTML = '<p class="muted">No orders found</p>';
+            return;
+          }
+          
+          // Sort by opened date (most recent first)
+          allOrders.sort((a, b) => {
+            const dateA = a.OpenedDateTime || '';
+            const dateB = b.OpenedDateTime || '';
+            return dateB.localeCompare(dateA);
+          });
+          
+          // Show last 50 orders
+          const recentOrders = allOrders.slice(0, 50);
+          
+          let html = '<table style="width: 100%; border-collapse: collapse;"><thead><tr>' +
+            '<th style="padding: 0.75rem; text-align: left; border-bottom: 2px solid var(--border);">Order ID</th>' +
+            '<th style="padding: 0.75rem; text-align: left; border-bottom: 2px solid var(--border);">Account</th>' +
+            '<th style="padding: 0.75rem; text-align: left; border-bottom: 2px solid var(--border);">Symbol</th>' +
+            '<th style="padding: 0.75rem; text-align: left; border-bottom: 2px solid var(--border);">Type</th>' +
+            '<th style="padding: 0.75rem; text-align: left; border-bottom: 2px solid var(--border);">Action</th>' +
+            '<th style="padding: 0.75rem; text-align: right; border-bottom: 2px solid var(--border);">Qty</th>' +
+            '<th style="padding: 0.75rem; text-align: left; border-bottom: 2px solid var(--border);">Status</th>' +
+            '<th style="padding: 0.75rem; text-align: left; border-bottom: 2px solid var(--border);">Actions</th>' +
+            '</tr></thead><tbody>';
+          
+          recentOrders.forEach(order => {
+            const status = order.Status || 'UNKNOWN';
+            const statusColor = status === 'FLL' ? 'var(--positive)' : (status === 'OPN' || status === 'FPR' || status === 'ACK') ? 'var(--accent)' : (status === 'CAN' || status === 'REJ') ? 'var(--danger)' : 'var(--muted)';
+            
+            html += '<tr>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border);"><code>' + escapeHtml(order.OrderID || 'N/A') + '</code></td>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border);">' + escapeHtml(order.AccountID || 'N/A') + '</td>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border);"><strong>' + escapeHtml(order.Symbol || 'N/A') + '</strong></td>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border);">' + escapeHtml(order.OrderType || 'N/A') + '</td>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border);">' + escapeHtml(order.TradeAction || 'N/A') + '</td>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border); text-align: right;">' + (order.Quantity || 'N/A') + '</td>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border);"><span style="color: ' + statusColor + ';">' + escapeHtml(status) + '</span></td>';
+            html += '<td style="padding: 0.75rem; border-bottom: 1px solid var(--border);">';
+            if (status === 'OPN' || status === 'FPR' || status === 'ACK') {
+              html += '<button class="btn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="cancelOrder(\'' + escapeHtml(order.OrderID) + '\')">Cancel</button>';
+            }
+            html += '</td>';
+            html += '</tr>';
+          });
+          
+          html += '</tbody></table>';
+          resultsDiv.innerHTML = html;
+        } catch (err) {
+          resultsDiv.innerHTML = '<div style="padding: 1rem; background: rgba(255,107,138,0.1); border-radius: 0.5rem; border: 1px solid var(--danger); color: var(--danger);">Error: ' + escapeHtml(err.message) + '</div>';
+        }
+      }
+      
+      async function cancelOrder(orderId) {
+        if (!confirm('Are you sure you want to cancel order ' + orderId + '?')) {
+          return;
+        }
+        
+        try {
+          const response = await fetch('/api/v1/orders/' + encodeURIComponent(orderId), {
+            method: 'DELETE'
+          });
+          
+          if (response.ok) {
+            alert('Order cancelled successfully');
+            loadOrderHistory();
+          } else {
+            const data = await response.json();
+            alert('Error cancelling order: ' + (data.error || 'Unknown error'));
+          }
+        } catch (err) {
+          alert('Error cancelling order: ' + err.message);
+        }
+      }
+      
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+      
+      // Initialize on page load
+      loadAccounts();
+      updateSingleOrderFields();
+      
+      // Initialize OCO and Group order fields for existing orders
+      document.querySelectorAll('.oco-order-type').forEach(select => {
+        updateOCOOrderFields(select);
+      });
+      document.querySelectorAll('.group-order-type').forEach(select => {
+        updateGroupOrderFields(select);
+      });
+    </script>
 `

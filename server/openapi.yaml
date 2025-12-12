@@ -420,7 +420,7 @@ paths:
   /api/v1/orders:
     post:
       summary: Place single order
-      description: Places a single order (Market, Limit, Stop, or Stop Limit).
+      description: Places a single order (Market, Limit, Stop Market, or Stop Limit). Uses TradeStation API format.
       operationId: placeOrder
       tags:
         - Orders
@@ -429,39 +429,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - symbol
-                - quantity
-                - order_type
-                - action
-              properties:
-                account_id:
-                  type: string
-                  description: TradeStation account ID
-                symbol:
-                  type: string
-                  description: Trading symbol
-                quantity:
-                  type: integer
-                  description: Order quantity
-                order_type:
-                  type: string
-                  enum: [MARKET, LIMIT, STOP, STOP_LIMIT]
-                  description: Order type
-                action:
-                  type: string
-                  enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
-                  description: Trade action
-                price:
-                  type: number
-                  format: float
-                  description: Limit price (required for LIMIT and STOP_LIMIT)
-                stop_price:
-                  type: number
-                  format: float
-                  description: Stop price (required for STOP and STOP_LIMIT)
+              $ref: '#/components/schemas/OrderRequest'
       responses:
         '200':
           description: Order placed successfully.
@@ -536,7 +504,7 @@ paths:
   /api/v1/orders/oco:
     post:
       summary: Place OCO order
-      description: Places an OCO (One-Cancels-Other) order group.
+      description: Places an OCO (One-Cancels-Other) order group. Uses TradeStation API format. This is a convenience endpoint that sets Type to "OCO" in the GroupOrderRequest.
       operationId: placeOCOOrder
       tags:
         - Orders
@@ -545,20 +513,28 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - orders
-              properties:
-                account_id:
-                  type: string
-                  description: TradeStation account ID
-                orders:
-                  type: array
-                  minItems: 2
-                  description: Array of order requests (minimum 2 required)
-                  items:
-                    $ref: '#/components/schemas/OrderRequest'
+              $ref: '#/components/schemas/GroupOrderRequest'
+            example:
+              Type: OCO
+              Orders:
+                - AccountID: "123456782"
+                  Symbol: "MSFT"
+                  Quantity: "10"
+                  OrderType: "StopMarket"
+                  TradeAction: "Buy"
+                  StopPrice: "337"
+                  TimeInForce:
+                    Duration: "GTC"
+                  Route: "Intelligent"
+                - AccountID: "123456782"
+                  Symbol: "MSFT"
+                  Quantity: "10"
+                  OrderType: "StopMarket"
+                  TradeAction: "SellShort"
+                  StopPrice: "333"
+                  TimeInForce:
+                    Duration: "GTC"
+                  Route: "Intelligent"
       responses:
         '200':
           description: OCO order placed successfully.
@@ -578,7 +554,7 @@ paths:
   /api/v1/orders/confirm:
     post:
       summary: Preview order cost and commission
-      description: Preview an order without placing it. Returns estimated cost, commission, and price information.
+      description: Preview an order without placing it. Returns estimated cost, commission, and price information. Uses TradeStation API format.
       operationId: confirmOrder
       tags:
         - Orders
@@ -603,7 +579,7 @@ paths:
   /api/v1/orders/confirm-group:
     post:
       summary: Preview group order costs and commissions
-      description: Preview multiple orders without placing them. Returns estimated costs for each order in the group.
+      description: Preview multiple orders without placing them. Returns estimated costs for each order in the group. Uses TradeStation API format.
       operationId: confirmGroupOrder
       tags:
         - Orders
@@ -612,35 +588,14 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - orders
-              properties:
-                account_id:
-                  type: string
-                orders:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/OrderRequest'
-                type:
-                  type: string
-                  enum: [NORMAL, OCO, BRK]
-                  description: Group order type (defaults to NORMAL)
+              $ref: '#/components/schemas/GroupOrderRequest'
       responses:
         '200':
           description: Group order confirmations
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  confirmations:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OrderConfirm'
-                  count:
-                    type: integer
+                $ref: '#/components/schemas/OrderConfirmResponses'
         '400':
           description: Invalid request
         '500':
@@ -694,7 +649,7 @@ paths:
   /api/v1/orders/group:
     post:
       summary: Place normal group order (NORMAL type)
-      description: Places a normal group order. All orders are placed together but are independent - filling one does not cancel others.
+      description: Places a normal group order. All orders are placed together but are independent - filling one does not cancel others. Uses TradeStation API format. This is a convenience endpoint that sets Type to "NORMAL" in the GroupOrderRequest.
       operationId: placeGroupOrder
       tags:
         - Orders
@@ -703,18 +658,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - orders
-              properties:
-                account_id:
-                  type: string
-                orders:
-                  type: array
-                  minItems: 1
-                  items:
-                    $ref: '#/components/schemas/OrderRequest'
+              $ref: '#/components/schemas/GroupOrderRequest'
       responses:
         '200':
           description: Group order placed successfully
@@ -1173,6 +1117,25 @@ paths:
 
 components:
   schemas:
+    Duration:
+      type: string
+      description: The length of time for which an order will remain valid in the market. Available values are: DAY, DYP, GTC, GCP, GTD, GDP, OPG, CLO, IOC, FOK, 1, 3, and 5. Different asset classes and routes may have restrictions on the durations they accept.
+      enum: [DAY, DYP, GTC, GCP, GTD, GDP, OPG, CLO, IOC, FOK, "1", "3", "5"]
+      example: DAY
+
+    TimeInForce:
+      type: object
+      required:
+        - Duration
+      properties:
+        Duration:
+          $ref: '#/components/schemas/Duration'
+        Expiration:
+          type: string
+          format: date-time
+          description: Optional expiration timestamp for GTD and GDP orders. Only applicable to GTD and GDP order durations.
+      description: TimeInForce defines the duration and expiration timestamp.
+
     AuthStatus:
       type: object
       properties:
@@ -1436,6 +1399,13 @@ components:
 
     OrderRequest:
       type: object
+      required:
+        - AccountID
+        - TimeInForce
+        - OrderType
+        - Quantity
+        - Symbol
+        - TradeAction
       properties:
         AccountID:
           type: string
@@ -1444,65 +1414,133 @@ components:
           type: string
           description: Trading symbol
         Quantity:
-          type: integer
-          description: Order quantity
+          type: string
+          description: Order quantity (as string per TradeStation API)
         OrderType:
           type: string
           enum: [Market, Limit, StopMarket, StopLimit]
           description: Order type
         TradeAction:
           type: string
-          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
-          description: Trade action
+          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT, BUYTOOPEN, BUYTOCLOSE, SELLTOOPEN, SELLTOCLOSE]
+          description: Trade action (equities: BUY, SELL, BUYTOCOVER, SELLSHORT; options: BUYTOOPEN, BUYTOCLOSE, SELLTOOPEN, SELLTOCLOSE)
         LimitPrice:
-          type: number
-          format: float
-          description: Limit price (for LIMIT orders)
-        StopPrice:
-          type: number
-          format: float
-          description: Stop price (for STOP orders)
-        TimeInForceDur:
           type: string
-          enum: [DAY, GTC, IOC, FOK]
-          description: Time in force duration
+          description: Limit price (for LIMIT and STOP_LIMIT orders, as string per TradeStation API)
+        StopPrice:
+          type: string
+          description: Stop price (for STOP and STOP_LIMIT orders, as string per TradeStation API)
+        TimeInForce:
+          $ref: '#/components/schemas/TimeInForce'
+        Route:
+          type: string
+          description: The route of the order. For Stocks and Options, Route value will default to `Intelligent` if no value is set.
+        OrderConfirmID:
+          type: string
+          minLength: 1
+          maxLength: 22
+          description: A unique identifier regarding an order used to prevent duplicates. Must be unique per API key, per order, per user.
+        AdvancedOptions:
+          type: object
+          description: Advanced order options (TrailingStop, AllOrNone, etc.)
+        Legs:
+          type: array
+          description: Order legs for multi-leg orders (options spreads, etc.)
+          items:
+            type: object
+            properties:
+              Symbol:
+                type: string
+              Quantity:
+                type: string
+              TradeAction:
+                type: string
+        OSOs:
+          type: array
+          description: Order Sends Order (OSO) definitions
+          items:
+            type: object
 
     OrderConfirm:
       type: object
+      description: Order confirmation response with estimated costs and commission information
       properties:
         AccountID:
           type: string
         OrderConfirmID:
           type: string
+          description: Unique identifier for the order confirmation
         Symbol:
           type: string
         Quantity:
-          type: integer
+          type: string
+          description: Order quantity (as string per TradeStation API)
         TradeAction:
           type: string
-          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
+          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT, BUYTOOPEN, BUYTOCLOSE, SELLTOOPEN, SELLTOCLOSE]
         EstimatedPrice:
-          type: number
-          format: float
+          type: string
+          description: Estimated execution price (as string per TradeStation API)
+        EstimatedPriceDisplay:
+          type: string
+          description: Formatted display version of estimated price
         EstimatedCost:
-          type: number
-          format: float
+          type: string
+          description: Estimated total cost (as string per TradeStation API)
+        EstimatedCostDisplay:
+          type: string
+          description: Formatted display version of estimated cost
         EstimatedCommission:
-          type: number
-          format: float
+          type: string
+          description: Estimated commission (as string per TradeStation API)
+        EstimatedCommissionDisplay:
+          type: string
+          description: Formatted display version of estimated commission
         DebitCreditEstimatedCost:
-          type: number
-          format: float
+          type: string
+          description: Actual cost for Market orders and orders with conditions, taking into account whether the transaction will result in a debit or credit (as string per TradeStation API)
+        DebitCreditEstimatedCostDisplay:
+          type: string
+          description: Formatted display version of debit/credit estimated cost
         LimitPrice:
-          type: number
-          format: float
+          type: string
+          description: Limit price if applicable (as string per TradeStation API)
         StopPrice:
-          type: number
-          format: float
+          type: string
+          description: Stop price if applicable (as string per TradeStation API)
         SummaryMessage:
           type: string
-        TimeInForceDur:
+          description: Summary message describing the order confirmation
+        Route:
           type: string
+          description: Order route
+        TimeInForce:
+          $ref: '#/components/schemas/TimeInForce'
+
+    GroupOrderRequest:
+      type: object
+      required:
+        - Type
+        - Orders
+      properties:
+        Orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderRequest'
+        Type:
+          type: string
+          enum: [BRK, OCO, NORMAL]
+          description: The group order type. Valid values are: BRK (Bracket), OCO (One-Cancels-Other), and NORMAL (grouped normal orders).
+      description: The request for placing a group trade.
+
+    OrderConfirmResponses:
+      type: object
+      properties:
+        Confirmations:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderConfirm'
+      description: A collection of OrderConfirmResponse objects.
 
     Quote:
       type: object
