@@ -1972,15 +1972,16 @@ const marketDataPageContent = `
             return new Date();
           };
           
-          // Prepare data in reverse order (oldest to newest)
-          const reversedBars = [...bars].reverse();
-          const labels = reversedBars.map(b => {
+          // Prepare data in chronological order (oldest to newest) - newest will be on the right
+          // TradeStation returns bars in reverse chronological order (newest first), so we reverse to get oldest first
+          const chronologicalBars = [...bars].reverse();
+          const labels = chronologicalBars.map(b => {
             const date = parseBarTime(b);
             return date.toLocaleString();
           });
           
           // TradeStation format: OHLC fields are strings, need to parse them
-          const ohlcData = reversedBars.map(b => {
+          const ohlcData = chronologicalBars.map(b => {
             // TradeStation returns OHLC as strings, parse them
             const openStr = b.Open || b.open || '0';
             const highStr = b.High || b.high || '0';
