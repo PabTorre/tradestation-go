@@ -1158,13 +1158,12 @@ func main() {
 		ticker := time.NewTicker(1 * time.Second)
 		defer ticker.Stop()
 		
+		// Track last bar sent to avoid duplicates
+		var lastBarEpoch int64 = 0
+		
 		for {
 			select {
 			case <-ctx.Done():
-				fmt.Fprintf(w, "data: {\"event\":\"disconnected\"}\n\n")
-				if f, ok := w.(http.Flusher); ok {
-					f.Flush()
-				}
 				return
 			case <-ticker.C:
 				// Check if client is still connected before writing
@@ -1177,25 +1176,30 @@ func main() {
 				bar := barStreamSvc.GetLatestBar(symbol)
 				if bar != nil {
 					if bar.Close > 0 || bar.High > 0 || bar.Low > 0 || bar.Open > 0 {
-						barJSON, err := json.Marshal(bar)
-						if err != nil {
-							logrus.Errorf("failed to marshal bar: %v", err)
-							fmt.Fprintf(w, ": heartbeat\n\n")
-						} else {
+						// Only send if this is a new bar (check Epoch)
+						barEpoch := int64(0)
+						if bar.Epoch > 0 {
+							barEpoch = int64(bar.Epoch)
+						}
+						
+						if barEpoch > lastBarEpoch {
+							lastBarEpoch = barEpoch
+							barJSON, err := json.Marshal(bar)
+							if err != nil {
+								logrus.Errorf("failed to marshal bar: %v", err)
+								continue
+							}
+							
 							_, writeErr := fmt.Fprintf(w, "data: %s\n\n", string(barJSON))
 							if writeErr != nil {
 								logrus.Warnf("failed to write bar data to client: %v", writeErr)
 								return
 							}
+							if f, ok := w.(http.Flusher); ok {
+								f.Flush()
+							}
 						}
-					} else {
-						fmt.Fprintf(w, ": heartbeat\n\n")
 					}
-				} else {
-					fmt.Fprintf(w, ": waiting for data\n\n")
-				}
-				if f, ok := w.(http.Flusher); ok {
-					f.Flush()
 				}
 			}
 		}
