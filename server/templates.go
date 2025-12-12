@@ -2015,7 +2015,7 @@ const marketDataPageContent = `
             return;
           }
           
-          const volumes = reversedBars.map(b => {
+          const volumes = chronologicalBars.map(b => {
             const vol = parseFloat(b.TotalVolume || b.total_volume || b.Volume || b.volume || '0');
             return isNaN(vol) ? 0 : vol;
           });
