@@ -2582,26 +2582,58 @@ const marketDataPageContent = `
         
         barsStreamEventSource.onmessage = (event) => {
           try {
+            // Skip heartbeat messages
+            if (!event.data || event.data.startsWith(':')) {
+              return;
+            }
+            
             const data = JSON.parse(event.data);
-            if (data && data.Symbol) {
+            
+            // Handle connection event
+            if (data.event === 'connected') {
+              return; // Already handled in onopen
+            }
+            
+            // Handle bar data - check for bar fields (Open, High, Low, Close)
+            if (data && (data.Open !== undefined || data.High !== undefined || data.Low !== undefined || data.Close !== undefined)) {
               const bar = data;
-              const time = new Date().toLocaleTimeString();
+              
+              // Parse timestamp
+              let barTime = new Date().toLocaleTimeString();
+              if (bar.TimeStamp) {
+                try {
+                  barTime = new Date(bar.TimeStamp).toLocaleTimeString();
+                } catch (e) {
+                  // Use current time if parsing fails
+                }
+              } else if (bar.Epoch) {
+                try {
+                  barTime = new Date(parseFloat(bar.Epoch)).toLocaleTimeString();
+                } catch (e) {
+                  // Use current time if parsing fails
+                }
+              }
+              
               const open = parseFloat(bar.Open || bar.open || 0);
               const high = parseFloat(bar.High || bar.high || 0);
               const low = parseFloat(bar.Low || bar.low || 0);
               const close = parseFloat(bar.Close || bar.close || 0);
               const volume = parseFloat(bar.TotalVolume || bar.total_volume || bar.Volume || bar.volume || 0);
+              const barStatus = bar.BarStatus || bar.bar_status || bar.Status || bar.status || '—';
               
               const html = '<div style="margin-bottom: 0.5rem; padding: 0.5rem; background: rgba(108,123,255,0.05); border-radius: 0.25rem; border-left: 2px solid var(--accent);">' +
-                '<strong>' + (bar.Symbol || bar.symbol || 'N/A') + '</strong> ' +
+                '<strong>' + symbol + '</strong> ' +
                 'O: $' + open.toFixed(2) + ' ' +
                 'H: $' + high.toFixed(2) + ' ' +
                 'L: $' + low.toFixed(2) + ' ' +
                 'C: $' + close.toFixed(2) + ' ' +
                 'V: ' + volume.toLocaleString() + ' ' +
-                '<span style="color: var(--muted); font-size: 0.8rem;">(' + time + ')</span>' +
+                'Status: ' + escapeHtml(String(barStatus)) + ' ' +
+                '<span style="color: var(--muted); font-size: 0.8rem;">(' + barTime + ')</span>' +
                 '</div>';
+              
               resultsDiv.innerHTML = html + resultsDiv.innerHTML;
+              
               // Keep only last 50 entries
               const entries = resultsDiv.querySelectorAll('div');
               if (entries.length > 50) {
@@ -2609,7 +2641,7 @@ const marketDataPageContent = `
               }
             }
           } catch (err) {
-            console.error('Error parsing bar data:', err);
+            console.error('Error parsing bars stream data:', err, event.data);
           }
         };
         
