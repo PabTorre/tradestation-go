@@ -403,9 +403,11 @@ func (api *API) refreshAuth() {
 	if token.RefreshToken != "" {
 		api.token.RefreshToken = token.RefreshToken
 		viper.Set("auth.refresh_token", token.RefreshToken)
+		log.Debug().Msg("updated refresh token in viper config")
 	}
 	api.ClearAuthURL()
 	api.writeStateFile()
+	log.Info().Msg("successfully refreshed access token and persisted to state file")
 }
 
 func (api *API) exchangeCodeForToken(code, callbackURL string) (*OAuthToken, error) {

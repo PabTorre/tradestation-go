@@ -772,6 +772,7 @@ func (account *Account) GetHistoricalOrders(since time.Time) ([]*Order, error) {
 
 // GetOrders retrieves todays orders from tradestation
 func (account *Account) GetOrders() ([]*Order, error) {
+	account.api.CheckAuth()
 	allOrders := make([]*tsOrder, 0, 100)
 	url := fmt.Sprintf("/brokerage/accounts/%s/orders", account.AccountID)
 	orders, err := account.ordersRequest(url, "")
