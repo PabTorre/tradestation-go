@@ -268,7 +268,7 @@ paths:
           example: SIM2219235M
       responses:
         '200':
-          description: A list of positions.
+          description: "Array of positions (Note: TradeStation format is {\"Positions\": [...], \"Errors\": []}, but we return array directly for convenience)"
           content:
             application/json:
               schema:
@@ -336,13 +336,14 @@ paths:
         - name: status
           in: query
           required: false
-          description: Filter orders by status (e.g., OPEN, FILLED, CANCELLED, EXP, OUT).
+          description: "Filter orders by status. Valid values: ACK (Received), OPN (Open), FPR (Partial Fill Alive), FLL (Filled), FLP (Partial Fill), CAN (Canceled), EXP (Expired), OUT (Out), REJ (Rejected), BRO (Broken), UCH (Replaced), UCN (Cancel Sent), TSC (Trade Server Canceled), RJC (Cancel Rejected), DON (Queued), RSN (Replace Sent), CND (Condition Met), OSO (OSO Order), SUS (Suspended), LAT (Too Late to Cancel)"
           schema:
             type: string
-          example: FILLED
+            enum: [ACK, OPN, FPR, FLL, FLP, CAN, EXP, OUT, REJ, BRO, UCH, UCN, TSC, RJC, DON, RSN, CND, OSO, SUS, LAT]
+          example: OPN
       responses:
         '200':
-          description: A list of orders.
+          description: "Array of orders (Note: TradeStation format is {\"Orders\": [...], \"Errors\": []}, but we return array directly for convenience)"
           content:
             application/json:
               schema:
@@ -419,7 +420,7 @@ paths:
   /api/v1/orders:
     post:
       summary: Place single order
-      description: Places a single order (Market, Limit, Stop, or Stop Limit).
+      description: Places a single order (Market, Limit, Stop Market, or Stop Limit). Uses TradeStation API format.
       operationId: placeOrder
       tags:
         - Orders
@@ -428,39 +429,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - symbol
-                - quantity
-                - order_type
-                - action
-              properties:
-                account_id:
-                  type: string
-                  description: TradeStation account ID
-                symbol:
-                  type: string
-                  description: Trading symbol
-                quantity:
-                  type: integer
-                  description: Order quantity
-                order_type:
-                  type: string
-                  enum: [MARKET, LIMIT, STOP, STOP_LIMIT]
-                  description: Order type
-                action:
-                  type: string
-                  enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
-                  description: Trade action
-                price:
-                  type: number
-                  format: float
-                  description: Limit price (required for LIMIT and STOP_LIMIT)
-                stop_price:
-                  type: number
-                  format: float
-                  description: Stop price (required for STOP and STOP_LIMIT)
+              $ref: '#/components/schemas/OrderRequest'
       responses:
         '200':
           description: Order placed successfully.
@@ -535,7 +504,7 @@ paths:
   /api/v1/orders/oco:
     post:
       summary: Place OCO order
-      description: Places an OCO (One-Cancels-Other) order group.
+      description: Places an OCO (One-Cancels-Other) order group. Uses TradeStation API format. This is a convenience endpoint that sets Type to "OCO" in the GroupOrderRequest.
       operationId: placeOCOOrder
       tags:
         - Orders
@@ -544,20 +513,28 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - orders
-              properties:
-                account_id:
-                  type: string
-                  description: TradeStation account ID
-                orders:
-                  type: array
-                  minItems: 2
-                  description: Array of order requests (minimum 2 required)
-                  items:
-                    $ref: '#/components/schemas/OrderRequest'
+              $ref: '#/components/schemas/GroupOrderRequest'
+            example:
+              Type: OCO
+              Orders:
+                - AccountID: "123456782"
+                  Symbol: "MSFT"
+                  Quantity: "10"
+                  OrderType: "StopMarket"
+                  TradeAction: "Buy"
+                  StopPrice: "337"
+                  TimeInForce:
+                    Duration: "GTC"
+                  Route: "Intelligent"
+                - AccountID: "123456782"
+                  Symbol: "MSFT"
+                  Quantity: "10"
+                  OrderType: "StopMarket"
+                  TradeAction: "SellShort"
+                  StopPrice: "333"
+                  TimeInForce:
+                    Duration: "GTC"
+                  Route: "Intelligent"
       responses:
         '200':
           description: OCO order placed successfully.
@@ -577,7 +554,7 @@ paths:
   /api/v1/orders/confirm:
     post:
       summary: Preview order cost and commission
-      description: Preview an order without placing it. Returns estimated cost, commission, and price information.
+      description: Preview an order without placing it. Returns estimated cost, commission, and price information. Uses TradeStation API format.
       operationId: confirmOrder
       tags:
         - Orders
@@ -602,7 +579,7 @@ paths:
   /api/v1/orders/confirm-group:
     post:
       summary: Preview group order costs and commissions
-      description: Preview multiple orders without placing them. Returns estimated costs for each order in the group.
+      description: Preview multiple orders without placing them. Returns estimated costs for each order in the group. Uses TradeStation API format.
       operationId: confirmGroupOrder
       tags:
         - Orders
@@ -611,35 +588,14 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - orders
-              properties:
-                account_id:
-                  type: string
-                orders:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/OrderRequest'
-                type:
-                  type: string
-                  enum: [NORMAL, OCO, BRK]
-                  description: Group order type (defaults to NORMAL)
+              $ref: '#/components/schemas/GroupOrderRequest'
       responses:
         '200':
           description: Group order confirmations
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  confirmations:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OrderConfirm'
-                  count:
-                    type: integer
+                $ref: '#/components/schemas/OrderConfirmResponses'
         '400':
           description: Invalid request
         '500':
@@ -693,7 +649,7 @@ paths:
   /api/v1/orders/group:
     post:
       summary: Place normal group order (NORMAL type)
-      description: Places a normal group order. All orders are placed together but are independent - filling one does not cancel others.
+      description: Places a normal group order. All orders are placed together but are independent - filling one does not cancel others. Uses TradeStation API format. This is a convenience endpoint that sets Type to "NORMAL" in the GroupOrderRequest.
       operationId: placeGroupOrder
       tags:
         - Orders
@@ -702,18 +658,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - account_id
-                - orders
-              properties:
-                account_id:
-                  type: string
-                orders:
-                  type: array
-                  minItems: 1
-                  items:
-                    $ref: '#/components/schemas/OrderRequest'
+              $ref: '#/components/schemas/GroupOrderRequest'
       responses:
         '200':
           description: Group order placed successfully
@@ -823,14 +768,6 @@ paths:
           schema:
             type: string
             example: MSFT
-        - name: interval
-          in: query
-          required: false
-          description: Bar interval (1, 5, 15, 30, 60 for minutes, or '1' for Daily/Weekly/Monthly)
-          schema:
-            type: string
-            default: "1"
-            example: "5"
         - name: unit
           in: query
           required: false
@@ -839,6 +776,14 @@ paths:
             type: string
             enum: [Minute, Daily, Weekly, Monthly]
             default: Daily
+        - name: interval
+          in: query
+          required: false
+          description: "Bar interval. For Minute unit: 1, 5, 15, 30, or 60. For Daily/Weekly/Monthly: must be \"1\""
+          schema:
+            type: string
+            default: "1"
+            example: "5"
         - name: barsback
           in: query
           required: false
@@ -876,20 +821,18 @@ paths:
             format: date
       responses:
         '200':
-          description: Historical bars for the symbol
+          description: Historical bars in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation Bars response format
                 properties:
-                  symbol:
-                    type: string
-                  bars:
+                  Bars:
                     type: array
+                    description: Array of bar/candle data
                     items:
                       $ref: '#/components/schemas/Bar'
-                  count:
-                    type: integer
         '400':
           description: Missing or invalid symbol parameter
         '500':
@@ -912,18 +855,28 @@ paths:
             example: MSFT,AAPL,GOOG
       responses:
         '200':
-          description: Symbol information
+          description: Symbol information in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation SymbolDetailsResponse format
                 properties:
-                  symbols:
+                  Symbols:
                     type: array
+                    description: Array of symbol details
                     items:
-                      $ref: '#/components/schemas/Symbol'
-                  count:
-                    type: integer
+                      $ref: '#/components/schemas/SymbolDetail'
+                  Errors:
+                    type: array
+                    description: Array of errors (if any)
+                    items:
+                      type: object
+                      properties:
+                        Symbol:
+                          type: string
+                        Error:
+                          type: string
         '400':
           description: Missing or invalid symbols parameter
         '500':
@@ -946,20 +899,18 @@ paths:
             example: AAPL
       responses:
         '200':
-          description: Option expiration dates
+          description: Option expiration dates in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation Expirations response format
                 properties:
-                  underlying:
-                    type: string
-                  expirations:
+                  Expirations:
                     type: array
+                    description: Array of expiration dates
                     items:
-                      $ref: '#/components/schemas/OptionExpiration'
-                  count:
-                    type: integer
+                      $ref: '#/components/schemas/OptionExpirationDetail'
         '400':
           description: Missing or invalid underlying parameter
         '500':
@@ -982,20 +933,24 @@ paths:
             example: AAPL
       responses:
         '200':
-          description: Option strike prices
+          description: Option strike prices in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation Strikes response format
                 properties:
-                  underlying:
+                  SpreadType:
                     type: string
-                  strikes:
+                    description: Name of the spread type for these strikes
+                  Strikes:
                     type: array
+                    description: Array of strike price arrays (each inner array represents strikes for a single spread)
                     items:
-                      $ref: '#/components/schemas/OptionStrike'
-                  count:
-                    type: integer
+                      type: array
+                      items:
+                        type: string
+                        description: Strike price as string
         '400':
           description: Missing or invalid underlying parameter
         '500':
@@ -1010,18 +965,18 @@ paths:
         - Options
       responses:
         '200':
-          description: Option spread types
+          description: Option spread types in TradeStation format
           content:
             application/json:
               schema:
                 type: object
+                description: TradeStation SpreadTypes response format
                 properties:
-                  spread_types:
+                  SpreadTypes:
                     type: array
+                    description: Array of spread types
                     items:
-                      $ref: '#/components/schemas/OptionSpreadType'
-                  count:
-                    type: integer
+                      $ref: '#/components/schemas/OptionSpreadTypeDetail'
         '500':
           description: Internal server error
 
@@ -1042,7 +997,7 @@ paths:
             example: MSFT,AAPL,GOOG
       responses:
         '200':
-          description: SSE stream of quote updates
+          description: "SSE stream of quote updates. Note: This endpoint returns Server-Sent Events (text/event-stream) and cannot be tested directly in Swagger UI. Use a client that supports SSE or test via curl/browser."
           headers:
             Cache-Control:
               description: Disables caching for streaming responses
@@ -1162,6 +1117,25 @@ paths:
 
 components:
   schemas:
+    Duration:
+      type: string
+      description: "The length of time for which an order will remain valid in the market. Available values are: DAY, DYP, GTC, GCP, GTD, GDP, OPG, CLO, IOC, FOK, 1, 3, and 5. Different asset classes and routes may have restrictions on the durations they accept."
+      enum: [DAY, DYP, GTC, GCP, GTD, GDP, OPG, CLO, IOC, FOK, "1", "3", "5"]
+      example: DAY
+
+    TimeInForce:
+      type: object
+      required:
+        - Duration
+      properties:
+        Duration:
+          $ref: '#/components/schemas/Duration'
+        Expiration:
+          type: string
+          format: date-time
+          description: Optional expiration timestamp for GTD and GDP orders. Only applicable to GTD and GDP order durations.
+      description: TimeInForce defines the duration and expiration timestamp.
+
     AuthStatus:
       type: object
       properties:
@@ -1251,29 +1225,74 @@ components:
 
     Position:
       type: object
+      description: Position information from TradeStation
       properties:
-        symbol:
+        AccountID:
+          type: string
+          description: TradeStation account ID
+        Symbol:
           type: string
           description: Trading symbol
-        quantity:
+        Quantity:
           type: integer
           description: Position quantity
-        average_price:
+        AveragePrice:
           type: number
           format: float
           description: Average entry price
-        current_price:
+        AssetType:
+          type: string
+          description: Asset type (e.g., STOCK, OPTION, FUTURE)
+        Last:
           type: number
           format: float
-          description: Current market price
-        market_value:
+          description: Last trade price
+        Bid:
+          type: number
+          format: float
+          description: Current bid price
+        Ask:
+          type: number
+          format: float
+          description: Current ask price
+        PositionID:
+          type: string
+          description: Position identifier
+        LongShort:
+          type: string
+          description: Position direction (Long or Short)
+        Timestamp:
+          type: string
+          format: date-time
+          description: Position timestamp
+        TodaysProfitLoss:
+          type: number
+          format: float
+          description: Today's profit/loss
+        TotalCost:
+          type: number
+          format: float
+          description: Total cost basis
+        MarketValue:
           type: number
           format: float
           description: Current market value
-        unrealized_pnl:
+        MarkToMarketPrice:
+          type: number
+          format: float
+          description: Mark-to-market price
+        UnrealizedProfitLoss:
           type: number
           format: float
           description: Unrealized profit/loss
+        UnrealizedProfitLossPercent:
+          type: number
+          format: float
+          description: Unrealized profit/loss percentage
+        UnrealizedProfitLossQty:
+          type: number
+          format: float
+          description: Unrealized profit/loss per quantity
 
     Error:
       type: object
@@ -1284,25 +1303,30 @@ components:
 
     Order:
       type: object
+      description: Order information from TradeStation
       properties:
+        AccountID:
+          type: string
+          description: TradeStation account ID
         OrderID:
           type: string
           description: Unique order identifier
-        Symbol:
+        Status:
           type: string
-          description: Trading symbol
+          description: "Order status: ACK (Received), OPN (Open), FPR (Partial Fill Alive), FLL (Filled), FLP (Partial Fill), CAN (Canceled), EXP (Expired), OUT (Out), REJ (Rejected), BRO (Broken), UCH (Replaced), UCN (Cancel Sent), TSC (Trade Server Canceled), RJC (Cancel Rejected), DON (Queued), RSN (Replace Sent), CND (Condition Met), OSO (OSO Order), SUS (Suspended), LAT (Too Late to Cancel)"
+          enum: [ACK, OPN, FPR, FLL, FLP, CAN, EXP, OUT, REJ, BRO, UCH, UCN, TSC, RJC, DON, RSN, CND, OSO, SUS, LAT]
+        StatusDescription:
+          type: string
+          description: Human-readable status description
+        OrderType:
+          type: string
+          description: Order type (e.g., Market, Limit, StopMarket, StopLimit)
+        TradeAction:
+          type: string
+          description: Trade action (BUY, SELL, BUYTOCOVER, SELLSHORT)
         Quantity:
           type: integer
           description: Order quantity
-        Status:
-          type: string
-          description: Order status (e.g., OPEN, FILLED, CANCELLED)
-        OrderType:
-          type: string
-          description: Order type (e.g., Market, Limit, StopMarket)
-        TradeAction:
-          type: string
-          description: Trade action (BUY, SELL, etc.)
         LimitPrice:
           type: number
           format: float
@@ -1311,9 +1335,77 @@ components:
           type: number
           format: float
           description: Stop price (if applicable)
+        FilledPrice:
+          type: number
+          format: float
+          description: Average filled price
+        CommissionFee:
+          type: number
+          format: float
+          description: Commission fee
+        OpenedDateTime:
+          type: string
+          format: date-time
+          description: Order opened timestamp
+        ClosedDateTime:
+          type: string
+          format: date-time
+          description: Order closed timestamp (if applicable)
+        GoodTillDate:
+          type: string
+          format: date-time
+          description: Good till date (if applicable)
+        Duration:
+          type: string
+          description: Time in force duration
+        GroupName:
+          type: string
+          description: Group order name (if part of a group)
+        Legs:
+          type: array
+          description: Order legs (for multi-leg orders)
+          items:
+            type: object
+            properties:
+              Symbol:
+                type: string
+              BuyOrSell:
+                type: string
+              QuantityOrdered:
+                type: integer
+              ExecQuantity:
+                type: integer
+              QuantityRemaining:
+                type: integer
+        ConditionalOrders:
+          type: array
+          description: Conditional orders (if applicable)
+        MarketActivationRules:
+          type: array
+          description: Market activation rules (if applicable)
+        AdvancedOptions:
+          type: string
+          description: Advanced order options
+        Routing:
+          type: string
+          description: Order routing
+        RejectReason:
+          type: string
+          description: Rejection reason (if rejected)
+        PriceUsedForBuyingPower:
+          type: number
+          format: float
+          description: Price used for buying power calculation
 
     OrderRequest:
       type: object
+      required:
+        - AccountID
+        - TimeInForce
+        - OrderType
+        - Quantity
+        - Symbol
+        - TradeAction
       properties:
         AccountID:
           type: string
@@ -1322,133 +1414,324 @@ components:
           type: string
           description: Trading symbol
         Quantity:
-          type: integer
-          description: Order quantity
+          type: string
+          description: Order quantity (as string per TradeStation API)
         OrderType:
           type: string
           enum: [Market, Limit, StopMarket, StopLimit]
           description: Order type
         TradeAction:
           type: string
-          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
-          description: Trade action
+          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT, BUYTOOPEN, BUYTOCLOSE, SELLTOOPEN, SELLTOCLOSE]
+          description: "Trade action (equities: BUY, SELL, BUYTOCOVER, SELLSHORT; options: BUYTOOPEN, BUYTOCLOSE, SELLTOOPEN, SELLTOCLOSE)"
         LimitPrice:
-          type: number
-          format: float
-          description: Limit price (for LIMIT orders)
-        StopPrice:
-          type: number
-          format: float
-          description: Stop price (for STOP orders)
-        TimeInForceDur:
           type: string
-          enum: [DAY, GTC, IOC, FOK]
-          description: Time in force duration
+          description: Limit price (for LIMIT and STOP_LIMIT orders, as string per TradeStation API)
+        StopPrice:
+          type: string
+          description: Stop price (for STOP and STOP_LIMIT orders, as string per TradeStation API)
+        TimeInForce:
+          $ref: '#/components/schemas/TimeInForce'
+        Route:
+          type: string
+          description: The route of the order. For Stocks and Options, Route value will default to `Intelligent` if no value is set.
+        OrderConfirmID:
+          type: string
+          minLength: 1
+          maxLength: 22
+          description: A unique identifier regarding an order used to prevent duplicates. Must be unique per API key, per order, per user.
+        AdvancedOptions:
+          type: object
+          description: Advanced order options (TrailingStop, AllOrNone, etc.)
+        Legs:
+          type: array
+          description: Order legs for multi-leg orders (options spreads, etc.)
+          items:
+            type: object
+            properties:
+              Symbol:
+                type: string
+              Quantity:
+                type: string
+              TradeAction:
+                type: string
+        OSOs:
+          type: array
+          description: Order Sends Order (OSO) definitions
+          items:
+            type: object
 
     OrderConfirm:
       type: object
+      description: Order confirmation response with estimated costs and commission information
       properties:
         AccountID:
           type: string
         OrderConfirmID:
           type: string
+          description: Unique identifier for the order confirmation
         Symbol:
           type: string
         Quantity:
-          type: integer
+          type: string
+          description: Order quantity (as string per TradeStation API)
         TradeAction:
           type: string
-          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT]
+          enum: [BUY, SELL, BUYTOCOVER, SELLSHORT, BUYTOOPEN, BUYTOCLOSE, SELLTOOPEN, SELLTOCLOSE]
         EstimatedPrice:
-          type: number
-          format: float
+          type: string
+          description: Estimated execution price (as string per TradeStation API)
+        EstimatedPriceDisplay:
+          type: string
+          description: Formatted display version of estimated price
         EstimatedCost:
-          type: number
-          format: float
+          type: string
+          description: Estimated total cost (as string per TradeStation API)
+        EstimatedCostDisplay:
+          type: string
+          description: Formatted display version of estimated cost
         EstimatedCommission:
-          type: number
-          format: float
+          type: string
+          description: Estimated commission (as string per TradeStation API)
+        EstimatedCommissionDisplay:
+          type: string
+          description: Formatted display version of estimated commission
         DebitCreditEstimatedCost:
-          type: number
-          format: float
+          type: string
+          description: Actual cost for Market orders and orders with conditions, taking into account whether the transaction will result in a debit or credit (as string per TradeStation API)
+        DebitCreditEstimatedCostDisplay:
+          type: string
+          description: Formatted display version of debit/credit estimated cost
         LimitPrice:
-          type: number
-          format: float
+          type: string
+          description: Limit price if applicable (as string per TradeStation API)
         StopPrice:
-          type: number
-          format: float
+          type: string
+          description: Stop price if applicable (as string per TradeStation API)
         SummaryMessage:
           type: string
-        TimeInForceDur:
+          description: Summary message describing the order confirmation
+        Route:
           type: string
+          description: Order route
+        TimeInForce:
+          $ref: '#/components/schemas/TimeInForce'
+
+    GroupOrderRequest:
+      type: object
+      required:
+        - Type
+        - Orders
+      properties:
+        Orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderRequest'
+        Type:
+          type: string
+          enum: [BRK, OCO, NORMAL]
+          description: "The group order type. Valid values are: BRK (Bracket), OCO (One-Cancels-Other), and NORMAL (grouped normal orders)."
+      description: The request for placing a group trade.
+
+    OrderConfirmResponses:
+      type: object
+      properties:
+        Confirmations:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderConfirm'
+      description: A collection of OrderConfirmResponse objects.
 
     Quote:
       type: object
+      description: Quote data (single quote object returned, not wrapped in Quotes array)
       properties:
         Symbol:
           type: string
+          description: Trading symbol
         Last:
           type: number
           format: float
+          description: Last trade price
         Bid:
           type: number
           format: float
+          description: Current bid price
         Ask:
           type: number
           format: float
+          description: Current ask price
+        BidSize:
+          type: integer
+          description: Bid size
+        AskSize:
+          type: integer
+          description: Ask size
         Volume:
           type: integer
+          description: Current volume
+        PreviousVolume:
+          type: integer
+          description: Previous day's volume
         High:
           type: number
           format: float
+          description: High price
         Low:
           type: number
           format: float
+          description: Low price
         Open:
           type: number
           format: float
+          description: Open price
         Close:
           type: number
           format: float
+          description: Close price
         PreviousClose:
           type: number
           format: float
+          description: Previous close price
         NetChange:
           type: number
           format: float
+          description: Net change from previous close
         NetChangePct:
           type: number
           format: float
+          description: Net change percentage
+        High52Week:
+          type: number
+          format: float
+          description: 52-week high
+        Low52Week:
+          type: number
+          format: float
+          description: 52-week low
+        High52WeekTimestamp:
+          type: string
+          format: date-time
+          description: Timestamp of 52-week high
+        Low52WeekTimestamp:
+          type: string
+          format: date-time
+          description: Timestamp of 52-week low
+        TradeTime:
+          type: string
+          format: date-time
+          description: Last trade time
+        VWAP:
+          type: number
+          format: float
+          description: Volume-weighted average price
+        LastSize:
+          type: integer
+          description: Last trade size
+        LastVenue:
+          type: string
+          description: Last trade venue
+        MinPrice:
+          type: number
+          format: float
+          description: Minimum price
+        MaxPrice:
+          type: number
+          format: float
+          description: Maximum price
+        FirstNoticeDate:
+          type: string
+          format: date-time
+          description: First notice date (for futures)
+        LastTradingDate:
+          type: string
+          format: date-time
+          description: Last trading date (for futures)
+        TickSizeTier:
+          type: integer
+          description: Tick size tier
+        Flags:
+          type: object
+          nullable: true
+          description: Market flags
+        Restrictions:
+          type: array
+          nullable: true
+          description: Trading restrictions
 
     Bar:
       type: object
+      description: TradeStation bar/candle data
       properties:
         High:
-          type: number
-          format: float
+          type: string
+          description: High price (string format from TradeStation)
+          example: "218.32"
         Low:
-          type: number
-          format: float
+          type: string
+          description: Low price (string format from TradeStation)
+          example: "212.42"
         Open:
-          type: number
-          format: float
+          type: string
+          description: Open price (string format from TradeStation)
+          example: "214.02"
         Close:
-          type: number
-          format: float
+          type: string
+          description: Close price (string format from TradeStation)
+          example: "216.39"
         TimeStamp:
           type: string
           format: date-time
+          description: Bar timestamp in ISO 8601 format
+          example: "2020-11-04T21:00:00Z"
         TotalVolume:
+          type: string
+          description: Total volume (string format from TradeStation)
+          example: "42311777"
+        DownTicks:
           type: integer
+          description: Number of down ticks
+        DownVolume:
+          type: integer
+          description: Volume of down ticks
+        OpenInterest:
+          type: string
+          description: Open interest (string format from TradeStation)
+          example: "0"
         IsRealtime:
           type: boolean
+          description: Whether this is real-time data
         IsEndOfHistory:
           type: boolean
+          description: Whether this is the end of historical data
+        TotalTicks:
+          type: integer
+          description: Total number of ticks
+        UnchangedTicks:
+          type: integer
+          description: Number of unchanged ticks
+        UnchangedVolume:
+          type: integer
+          description: Volume of unchanged ticks
+        UpTicks:
+          type: integer
+          description: Number of up ticks
+        UpVolume:
+          type: integer
+          description: Volume of up ticks
+        Epoch:
+          type: integer
+          format: int64
+          description: Timestamp in milliseconds since epoch
+          example: 1604523600000
         BarStatus:
           type: string
+          description: Bar status (e.g., "Open", "Closed")
+          example: "Closed"
 
     Symbol:
       type: object
+      description: Basic symbol information (deprecated, use SymbolDetail)
       properties:
         Symbol:
           type: string
@@ -1461,15 +1744,134 @@ components:
         SubCategory:
           type: string
 
+    SymbolDetail:
+      type: object
+      description: TradeStation symbol detail information
+      properties:
+        Symbol:
+          type: string
+          description: Trading symbol
+          example: "MSFT"
+        Description:
+          type: string
+          description: Symbol description
+          example: "Microsoft Corp"
+        Exchange:
+          type: string
+          description: Exchange where symbol trades
+          example: "NASDAQ"
+        AssetType:
+          type: string
+          description: Asset type (e.g., STOCK, FUTURE, OPTION)
+          example: "STOCK"
+        Country:
+          type: string
+          description: Country of origin
+          example: "United States"
+        Currency:
+          type: string
+          description: Trading currency
+          example: "USD"
+        Root:
+          type: string
+          description: Root symbol
+          example: "MSFT"
+        Underlying:
+          type: string
+          description: Underlying symbol (for futures/options)
+          example: "CH21"
+        FutureType:
+          type: string
+          description: Future type (for futures)
+          example: "Electronic"
+        PriceFormat:
+          $ref: '#/components/schemas/PriceFormat'
+        QuantityFormat:
+          $ref: '#/components/schemas/QuantityFormat'
+
+    PriceFormat:
+      type: object
+      description: Price format specification
+      properties:
+        Format:
+          type: string
+          description: Format type (Decimal, Fraction, SubFraction)
+          example: "Decimal"
+        Decimals:
+          type: string
+          description: Number of decimal places
+          example: "2"
+        Fraction:
+          type: string
+          description: Fraction denominator (for Fraction format)
+          example: "8"
+        SubFraction:
+          type: string
+          description: Sub-fraction denominator (for SubFraction format)
+          example: "4"
+        IncrementStyle:
+          type: string
+          description: Increment style
+          example: "Simple"
+        Increment:
+          type: string
+          description: Price increment
+          example: "0.01"
+        PointValue:
+          type: string
+          description: Point value
+          example: "1"
+
+    QuantityFormat:
+      type: object
+      description: Quantity format specification
+      properties:
+        Format:
+          type: string
+          description: Format type (Decimal)
+          example: "Decimal"
+        Decimals:
+          type: string
+          description: Number of decimal places
+          example: "0"
+        IncrementStyle:
+          type: string
+          description: Increment style
+          example: "Simple"
+        Increment:
+          type: string
+          description: Quantity increment
+          example: "1"
+        MinimumTradeQuantity:
+          type: string
+          description: Minimum trade quantity
+          example: "1"
+
     OptionExpiration:
       type: object
+      description: Basic option expiration (deprecated, use OptionExpirationDetail)
       properties:
         ExpirationDate:
           type: string
           format: date-time
 
+    OptionExpirationDetail:
+      type: object
+      description: TradeStation option expiration detail
+      properties:
+        Date:
+          type: string
+          format: date-time
+          description: "Timestamp represented as an RFC3339 formatted date, a profile of the ISO 8601 date standard. E.g. `2021-12-17T00:00:00Z`."
+          example: "2021-12-17T00:00:00Z"
+        Type:
+          type: string
+          description: "Expiration Type, e.g. `Weekly`, `Monthly`, `Quarterly`, `EOM`, or `Other`."
+          example: "Monthly"
+
     OptionStrike:
       type: object
+      description: Basic option strike (deprecated, TradeStation returns strikes as string arrays)
       properties:
         StrikePrice:
           type: number
@@ -1477,6 +1879,7 @@ components:
 
     OptionSpreadType:
       type: object
+      description: Basic option spread type (deprecated, use OptionSpreadTypeDetail)
       properties:
         SpreadType:
           type: string
@@ -1486,6 +1889,21 @@ components:
           type: integer
         MaxExpirations:
           type: integer
+
+    OptionSpreadTypeDetail:
+      type: object
+      description: TradeStation option spread type detail
+      properties:
+        Name:
+          type: string
+          description: Name of the spread type
+          example: "Single"
+        StrikeInterval:
+          type: boolean
+          description: "A true value indicates the spread type is comprised of multiple strike prices. If this is the case, the `strikeInterval` parameter can be used with the Get Option Chain and Get Option Strikes endpoints to specify the interval between the strikes of a spread."
+        ExpirationInterval:
+          type: boolean
+          description: Indicates whether this spread type uses multiple expirations
 
 tags:
   - name: Health

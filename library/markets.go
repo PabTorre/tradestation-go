@@ -1,17 +1,22 @@
-// Copyright 2021-2023
-// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024 tradestation-go contributors
 //
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
 //
-// http://www.apache.org/licenses/LICENSE-2.0
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
 //
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
 
 package tradestation
 
@@ -438,6 +443,67 @@ type Bar struct {
 	BarStatus       BarStatus
 }
 
+// GetBarsRaw retrieves raw bar data from TradeStation API
+func (api *API) GetBarsRaw(req GetBarsRequest) ([]byte, error) {
+	api.CheckAuth()
+
+	// Build URL with path parameter
+	url := fmt.Sprintf("/marketdata/barcharts/%s", req.Symbol)
+
+	// Build query parameters
+	params := make([]string, 0)
+
+	// Set default unit if not specified
+	if req.Unit == "" {
+		req.Unit = UNIT_DAILY // Default to Daily
+	}
+
+	// Interval handling
+	if req.Interval != "" {
+		params = append(params, fmt.Sprintf("interval=%s", string(req.Interval)))
+	} else if req.Unit == UNIT_MINUTE {
+		params = append(params, "interval=1")
+	} else {
+		params = append(params, "interval=1")
+	}
+
+	params = append(params, fmt.Sprintf("unit=%s", string(req.Unit)))
+
+	// BarsBack and FirstDate are mutually exclusive
+	if req.BarsBack != nil {
+		params = append(params, fmt.Sprintf("barsback=%d", *req.BarsBack))
+	} else if req.FirstDate != nil {
+		params = append(params, fmt.Sprintf("firstdate=%s", req.FirstDate.Format("2006-01-02T15:04:05Z")))
+	}
+
+	if req.LastDate != nil {
+		params = append(params, fmt.Sprintf("lastdate=%s", req.LastDate.Format("2006-01-02T15:04:05Z")))
+	}
+
+	if req.SessionTemplate != "" {
+		params = append(params, fmt.Sprintf("sessiontemplate=%s", string(req.SessionTemplate)))
+	}
+
+	if len(params) > 0 {
+		url += "?" + strings.Join(params, "&")
+	}
+
+	// Make request and return raw response
+	resp, err := api.client.R().Get(url)
+	if err != nil {
+		log.Error().Err(err).Str("Symbol", req.Symbol).Msg("bar request failed")
+		return nil, err
+	}
+
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Str("Symbol", req.Symbol).Str("URL", url).Msg("invalid response from /marketdata/barcharts")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+
+	// Return raw response body (TradeStation format: {"Bars": [...]})
+	return resp.Body(), nil
+}
+
 // GetBars retrieves historical bars for a symbol
 func (api *API) GetBars(req GetBarsRequest) ([]*Bar, error) {
 	api.CheckAuth()
@@ -622,12 +688,91 @@ func (api *API) GetIntradayBars(symbol string, interval BarInterval, barsBack in
 }
 
 // Symbol represents symbol information
+type PriceFormat struct {
+	Format         string `json:"Format"`
+	Decimals       string `json:"Decimals"`
+	Fraction       string `json:"Fraction"`
+	SubFraction    string `json:"SubFraction"`
+	IncrementStyle string `json:"IncrementStyle"`
+	Increment      string `json:"Increment"`
+	PointValue     string `json:"PointValue"`
+}
+
+type QuantityFormat struct {
+	Format                string `json:"Format"`
+	Decimals              string `json:"Decimals"`
+	IncrementStyle        string `json:"IncrementStyle"`
+	Increment             string `json:"Increment"`
+	MinimumTradeQuantity  string `json:"MinimumTradeQuantity"`
+}
+
 type Symbol struct {
-	Symbol      string
-	Description string
-	Exchange    string
-	Category    string
-	SubCategory string
+	Symbol         string          `json:"Symbol"`
+	Description    string          `json:"Description"`
+	Exchange       string          `json:"Exchange"`
+	Category       string          `json:"Category,omitempty"`
+	SubCategory    string          `json:"SubCategory,omitempty"`
+	AssetType      string          `json:"AssetType"`
+	Country        string          `json:"Country"`
+	Currency       string          `json:"Currency"`
+	Root           string          `json:"Root"`
+	Underlying     string          `json:"Underlying,omitempty"`
+	FutureType     string          `json:"FutureType,omitempty"`
+	PriceFormat    *PriceFormat    `json:"PriceFormat"`
+	QuantityFormat *QuantityFormat `json:"QuantityFormat"`
+	RawData        map[string]interface{} `json:"-"` // Store raw data for additional fields
+}
+
+// GetSymbolsRaw retrieves raw symbol information from TradeStation API
+func (api *API) GetSymbolsRaw(symbols []string) ([]byte, error) {
+	api.CheckAuth()
+
+	limit := 100
+	var allSymbols []map[string]interface{}
+	var allErrors []interface{}
+
+	for ii := 0; ii < len(symbols); ii += limit {
+		batch := symbols[ii:min(ii+limit, len(symbols))]
+
+		resp, err := api.client.R().
+			Get(fmt.Sprintf("/marketdata/symbols/%s", strings.Join(batch, ",")))
+		if err != nil {
+			log.Error().Err(err).Msg("symbols request failed")
+			return nil, err
+		}
+		if resp.StatusCode() >= 400 {
+			log.Error().Int("StatusCode", resp.StatusCode()).Strs("Symbols", batch).Msg("invalid response from /marketdata/symbols")
+			return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+		}
+
+		var rawResp map[string]interface{}
+		if err := json.Unmarshal(resp.Body(), &rawResp); err != nil {
+			log.Error().Err(err).Str("body", string(resp.Body())).Msg("failed to unmarshal symbols response")
+			return nil, fmt.Errorf("failed to unmarshal symbols response: %w", err)
+		}
+
+		// Extract Symbols array
+		if symbolsArray, ok := rawResp["Symbols"].([]interface{}); ok {
+			for _, item := range symbolsArray {
+				if itemMap, ok := item.(map[string]interface{}); ok {
+					allSymbols = append(allSymbols, itemMap)
+				}
+			}
+		}
+
+		// Extract Errors array
+		if errorsArray, ok := rawResp["Errors"].([]interface{}); ok {
+			allErrors = append(allErrors, errorsArray...)
+		}
+	}
+
+	// Return in TradeStation format
+	response := map[string]interface{}{
+		"Symbols": allSymbols,
+		"Errors":  allErrors,
+	}
+
+	return json.Marshal(response)
 }
 
 // GetSymbols retrieves symbol information for the given symbols
@@ -651,27 +796,34 @@ func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 			log.Error().Int("StatusCode", resp.StatusCode()).Strs("Symbols", batch).Msg("invalid response from /marketdata/symbols")
 			return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
 		}
+		
+		// Debug: log raw response for first batch only
+		if ii == 0 {
+			log.Debug().Str("raw_response", string(resp.Body())).Msg("raw symbols API response")
+		}
 
 		// Parse response body - could be an array or an object
 		var symbolsResp []map[string]interface{}
 		var rawResp map[string]interface{}
 		
-		// Try to unmarshal as array first
-		if err := json.Unmarshal(resp.Body(), &symbolsResp); err != nil {
-			// If that fails, try as an object (might be wrapped)
-			if err2 := json.Unmarshal(resp.Body(), &rawResp); err2 != nil {
-				log.Error().Err(err).Err(err2).Str("body", string(resp.Body())).Msg("failed to unmarshal symbols response")
-				return nil, fmt.Errorf("failed to unmarshal symbols response: %w", err)
-			}
-			
-			// Check if the object contains a "Symbols" array
-			if symbolsArray, ok := rawResp["Symbols"].([]interface{}); ok {
-				symbolsResp = make([]map[string]interface{}, len(symbolsArray))
-				for i, item := range symbolsArray {
-					if itemMap, ok := item.(map[string]interface{}); ok {
-						symbolsResp[i] = itemMap
-					}
+		// Try to unmarshal as object first (TradeStation returns {"Symbols": [...], "Errors": []})
+		if err := json.Unmarshal(resp.Body(), &rawResp); err != nil {
+			log.Error().Err(err).Str("body", string(resp.Body())).Msg("failed to unmarshal symbols response as object")
+			return nil, fmt.Errorf("failed to unmarshal symbols response: %w", err)
+		}
+		
+		// Check if the object contains a "Symbols" array (TradeStation format)
+		if symbolsArray, ok := rawResp["Symbols"].([]interface{}); ok {
+			symbolsResp = make([]map[string]interface{}, len(symbolsArray))
+			for i, item := range symbolsArray {
+				if itemMap, ok := item.(map[string]interface{}); ok {
+					symbolsResp[i] = itemMap
 				}
+			}
+		} else {
+			// Fallback: try as array directly
+			if err := json.Unmarshal(resp.Body(), &symbolsResp); err == nil && len(symbolsResp) > 0 {
+				// Successfully parsed as array
 			} else {
 				// If it's a single object, convert it to an array
 				if _, ok := rawResp["Symbol"].(string); ok || len(rawResp) > 0 {
@@ -688,7 +840,16 @@ func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 			if symData == nil {
 				continue
 			}
+			
+			// Debug: log first symbol data structure
+			if len(mySymbols) == 0 {
+				log.Debug().Interface("symbol_data", symData).Msg("parsing symbol data")
+				log.Debug().Strs("keys", getMapKeys(symData)).Msg("symbol data keys")
+			}
+			
 			sym := &Symbol{}
+			
+			// Basic fields
 			if val, ok := symData["Symbol"].(string); ok {
 				sym.Symbol = val
 			}
@@ -704,11 +865,94 @@ func (api *API) GetSymbols(symbols []string) ([]*Symbol, error) {
 			if val, ok := symData["SubCategory"].(string); ok {
 				sym.SubCategory = val
 			}
+			
+			// Additional fields from TradeStation API - use helper to convert interface{} to string
+			if val := getStringValue(symData, "AssetType"); val != "" {
+				sym.AssetType = val
+			}
+			if val := getStringValue(symData, "Country"); val != "" {
+				sym.Country = val
+			}
+			if val := getStringValue(symData, "Currency"); val != "" {
+				sym.Currency = val
+			}
+			if val := getStringValue(symData, "Root"); val != "" {
+				sym.Root = val
+			}
+			if val, ok := symData["Underlying"].(string); ok {
+				sym.Underlying = val
+			}
+			if val, ok := symData["FutureType"].(string); ok {
+				sym.FutureType = val
+			}
+			
+			// Parse PriceFormat
+			if priceFormatData, ok := symData["PriceFormat"].(map[string]interface{}); ok {
+				sym.PriceFormat = &PriceFormat{}
+				sym.PriceFormat.Format = getStringValue(priceFormatData, "Format")
+				sym.PriceFormat.Decimals = getStringValue(priceFormatData, "Decimals")
+				sym.PriceFormat.Fraction = getStringValue(priceFormatData, "Fraction")
+				sym.PriceFormat.SubFraction = getStringValue(priceFormatData, "SubFraction")
+				sym.PriceFormat.IncrementStyle = getStringValue(priceFormatData, "IncrementStyle")
+				sym.PriceFormat.Increment = getStringValue(priceFormatData, "Increment")
+				sym.PriceFormat.PointValue = getStringValue(priceFormatData, "PointValue")
+			}
+			
+			// Parse QuantityFormat
+			if qtyFormatData, ok := symData["QuantityFormat"].(map[string]interface{}); ok {
+				sym.QuantityFormat = &QuantityFormat{}
+				sym.QuantityFormat.Format = getStringValue(qtyFormatData, "Format")
+				sym.QuantityFormat.Decimals = getStringValue(qtyFormatData, "Decimals")
+				sym.QuantityFormat.IncrementStyle = getStringValue(qtyFormatData, "IncrementStyle")
+				sym.QuantityFormat.Increment = getStringValue(qtyFormatData, "Increment")
+				sym.QuantityFormat.MinimumTradeQuantity = getStringValue(qtyFormatData, "MinimumTradeQuantity")
+			}
+			
+			// Store raw data for any additional fields
+			sym.RawData = symData
+			
+			// Debug: log final struct and test JSON encoding for first symbol
+			if len(mySymbols) == 0 {
+				testJSON, _ := json.Marshal(sym)
+				log.Debug().
+					Str("Symbol", sym.Symbol).
+					Str("AssetType", sym.AssetType).
+					Str("Country", sym.Country).
+					Str("Currency", sym.Currency).
+					Str("Root", sym.Root).
+					Interface("PriceFormat", sym.PriceFormat).
+					Interface("QuantityFormat", sym.QuantityFormat).
+					Str("test_json", string(testJSON)).
+					Msg("final symbol struct before encoding")
+			}
+			
 			mySymbols = append(mySymbols, sym)
 		}
 	}
 
 	return mySymbols, nil
+}
+
+// Helper function to get map keys for debugging
+func getMapKeys(m map[string]interface{}) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// Helper function to safely extract string value from map
+func getStringValue(m map[string]interface{}, key string) string {
+	val, ok := m[key]
+	if !ok {
+		return ""
+	}
+	if str, ok := val.(string); ok {
+		return str
+	}
+	// Try to convert other types to string
+	return fmt.Sprintf("%v", val)
 }
 
 // OptionExpiration represents an option expiration date
@@ -859,4 +1103,49 @@ func (api *API) GetOptionSpreadTypes() ([]*OptionSpreadType, error) {
 	}
 
 	return spreadTypes, nil
+}
+
+// GetOptionExpirationsRaw returns the raw TradeStation API response for option expirations
+func (api *API) GetOptionExpirationsRaw(underlying string) ([]byte, error) {
+	api.CheckAuth()
+	resp, err := api.client.R().Get(fmt.Sprintf("/marketdata/options/expirations/%s", underlying))
+	if err != nil {
+		log.Error().Err(err).Str("Underlying", underlying).Msg("option expirations request failed")
+		return nil, err
+	}
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Str("Underlying", underlying).Msg("invalid response from /marketdata/options/expirations")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+	return resp.Body(), nil
+}
+
+// GetOptionStrikesRaw returns the raw TradeStation API response for option strikes
+func (api *API) GetOptionStrikesRaw(underlying string) ([]byte, error) {
+	api.CheckAuth()
+	resp, err := api.client.R().Get(fmt.Sprintf("/marketdata/options/strikes/%s", underlying))
+	if err != nil {
+		log.Error().Err(err).Str("Underlying", underlying).Msg("option strikes request failed")
+		return nil, err
+	}
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Str("Underlying", underlying).Msg("invalid response from /marketdata/options/strikes")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+	return resp.Body(), nil
+}
+
+// GetOptionSpreadTypesRaw returns the raw TradeStation API response for option spread types
+func (api *API) GetOptionSpreadTypesRaw() ([]byte, error) {
+	api.CheckAuth()
+	resp, err := api.client.R().Get("/marketdata/options/spreadtypes")
+	if err != nil {
+		log.Error().Err(err).Msg("option spread types request failed")
+		return nil, err
+	}
+	if resp.StatusCode() >= 400 {
+		log.Error().Int("StatusCode", resp.StatusCode()).Msg("invalid response from /marketdata/options/spreadtypes")
+		return nil, fmt.Errorf("%s %d", string(resp.Body()), resp.StatusCode())
+	}
+	return resp.Body(), nil
 }

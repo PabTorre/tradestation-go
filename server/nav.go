@@ -19,10 +19,12 @@ func renderNav(activePage string) string {
 	}
 	
 	writeLink("/", "Home", activePage == "/")
-	writeLink("/auth", "Auth", activePage == "/auth")
 	writeLink("/accounts", "Accounts", activePage == "/accounts")
+	writeLink("/orders", "Orders", activePage == "/orders")
 	writeLink("/positions", "Positions", activePage == "/positions")
+	writeLink("/marketdata", "Market Data", activePage == "/marketdata")
 	writeLink("/api/", "API Docs", activePage == "/api/")
+	writeLink("/auth", "Auth", activePage == "/auth")
 	
 	navHTML.WriteString(`    <div class="auth-section">
       <div class="auth-info" id="auth-info">Loading auth status…</div>

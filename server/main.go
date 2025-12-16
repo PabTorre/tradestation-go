@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -355,21 +356,26 @@ func main() {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 	
-	// POST /api/v1/orders - Place single order
+	// POST /api/v1/orders - Place single order (accepts TradeStation API format)
 	apiV1.HandleFunc("/orders", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		
+		// Accept TradeStation API format (PascalCase, strings for quantities/prices, TimeInForce object)
 		var req struct {
-			AccountID string  `json:"account_id"`
-			Symbol    string  `json:"symbol"`
-			Quantity  int64   `json:"quantity"`
-			OrderType string  `json:"order_type"` // MARKET, LIMIT, STOP, STOP_LIMIT
-			Action    string  `json:"action"`     // BUY, SELL
-			Price     *float64 `json:"price,omitempty"`
-			StopPrice *float64 `json:"stop_price,omitempty"`
+			AccountID   string `json:"AccountID"`
+			Symbol      string `json:"Symbol"`
+			Quantity    string `json:"Quantity"` // String per TradeStation API
+			OrderType   string `json:"OrderType"` // Market, Limit, StopMarket, StopLimit
+			TradeAction string `json:"TradeAction"` // BUY, SELL, BUYTOCOVER, SELLSHORT
+			LimitPrice  string `json:"LimitPrice,omitempty"` // String per TradeStation API
+			StopPrice   string `json:"StopPrice,omitempty"`  // String per TradeStation API
+			TimeInForce struct {
+				Duration string `json:"Duration"` // DAY, GTC, IOC, FOK, etc.
+			} `json:"TimeInForce"`
+			Route string `json:"Route,omitempty"`
 		}
 		
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -378,7 +384,27 @@ func main() {
 		}
 		
 		if req.AccountID == "" {
-			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
+			http.Error(w, `{"error": "AccountID required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.Symbol == "" {
+			http.Error(w, `{"error": "Symbol required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.Quantity == "" {
+			http.Error(w, `{"error": "Quantity required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.OrderType == "" {
+			http.Error(w, `{"error": "OrderType required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.TradeAction == "" {
+			http.Error(w, `{"error": "TradeAction required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.TimeInForce.Duration == "" {
+			http.Error(w, `{"error": "TimeInForce.Duration required"}`, http.StatusBadRequest)
 			return
 		}
 		
@@ -392,43 +418,73 @@ func main() {
 			return
 		}
 		
-		// Create order request
+		// Parse quantity from string to int64
+		quantity, err := strconv.ParseInt(req.Quantity, 10, 64)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "invalid Quantity: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		
+		// Parse TimeInForce duration
+		timeInForceDur := tradestation.TimeInForceDuration(req.TimeInForce.Duration)
+		
+		// Create order request (library format uses int64/float64, converts internally to strings)
 		orderReq := &tradestation.OrderRequest{
 			AccountID:      req.AccountID,
 			Symbol:         req.Symbol,
-			Quantity:       req.Quantity,
-			TradeAction:    tradestation.Action(req.Action),
-			TimeInForceDur: tradestation.DAY,
+			Quantity:       quantity,
+			TradeAction:    tradestation.Action(req.TradeAction),
+			TimeInForceDur: timeInForceDur,
 		}
 		
-		// Set order type and price
+		// Set order type and parse prices
 		switch req.OrderType {
-		case "MARKET":
+		case "Market":
 			orderReq.OrderType = tradestation.MARKET
-		case "LIMIT":
-			if req.Price == nil {
-				http.Error(w, `{"error": "price required for LIMIT orders"}`, http.StatusBadRequest)
+		case "Limit":
+			if req.LimitPrice == "" {
+				http.Error(w, `{"error": "LimitPrice required for Limit orders"}`, http.StatusBadRequest)
+				return
+			}
+			limitPrice, err := strconv.ParseFloat(req.LimitPrice, 64)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "invalid LimitPrice: %v"}`, err), http.StatusBadRequest)
 				return
 			}
 			orderReq.OrderType = tradestation.LIMIT
-			orderReq.LimitPrice = *req.Price
-		case "STOP":
-			if req.StopPrice == nil {
-				http.Error(w, `{"error": "stop_price required for STOP orders"}`, http.StatusBadRequest)
+			orderReq.LimitPrice = limitPrice
+		case "StopMarket":
+			if req.StopPrice == "" {
+				http.Error(w, `{"error": "StopPrice required for StopMarket orders"}`, http.StatusBadRequest)
+				return
+			}
+			stopPrice, err := strconv.ParseFloat(req.StopPrice, 64)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "invalid StopPrice: %v"}`, err), http.StatusBadRequest)
 				return
 			}
 			orderReq.OrderType = tradestation.STOP
-			orderReq.StopPrice = *req.StopPrice
-		case "STOP_LIMIT":
-			if req.Price == nil || req.StopPrice == nil {
-				http.Error(w, `{"error": "price and stop_price required for STOP_LIMIT orders"}`, http.StatusBadRequest)
+			orderReq.StopPrice = stopPrice
+		case "StopLimit":
+			if req.LimitPrice == "" || req.StopPrice == "" {
+				http.Error(w, `{"error": "LimitPrice and StopPrice required for StopLimit orders"}`, http.StatusBadRequest)
+				return
+			}
+			limitPrice, err := strconv.ParseFloat(req.LimitPrice, 64)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "invalid LimitPrice: %v"}`, err), http.StatusBadRequest)
+				return
+			}
+			stopPrice, err := strconv.ParseFloat(req.StopPrice, 64)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "invalid StopPrice: %v"}`, err), http.StatusBadRequest)
 				return
 			}
 			orderReq.OrderType = tradestation.STOP_LIMIT
-			orderReq.LimitPrice = *req.Price
-			orderReq.StopPrice = *req.StopPrice
+			orderReq.LimitPrice = limitPrice
+			orderReq.StopPrice = stopPrice
 		default:
-			http.Error(w, fmt.Sprintf(`{"error": "invalid order_type: %s"}`, req.OrderType), http.StatusBadRequest)
+			http.Error(w, fmt.Sprintf(`{"error": "invalid OrderType: %s"}`, req.OrderType), http.StatusBadRequest)
 			return
 		}
 		
@@ -442,13 +498,127 @@ func main() {
 		json.NewEncoder(w).Encode(confirmation)
 	})
 	
-	// POST /api/v1/orders/bracket - Place bracket order
+	// POST /api/v1/orders/bracket - Place bracket order (accepts GroupOrderRequest format or simplified format)
 	apiV1.HandleFunc("/orders/bracket", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		
+		// Read body once
+		bodyBytes, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "reading request body: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		r.Body.Close()
+		
+		// Try to decode as GroupOrderRequest first (TradeStation format)
+		var groupReq struct {
+			Type   string `json:"Type"`
+			Orders []struct {
+				AccountID   string `json:"AccountID"`
+				Symbol      string `json:"Symbol"`
+				Quantity    string `json:"Quantity"`
+				OrderType   string `json:"OrderType"`
+				TradeAction string `json:"TradeAction"`
+				LimitPrice  string `json:"LimitPrice,omitempty"`
+				StopPrice   string `json:"StopPrice,omitempty"`
+				TimeInForce struct {
+					Duration string `json:"Duration"`
+				} `json:"TimeInForce"`
+				Route string `json:"Route,omitempty"`
+			} `json:"Orders"`
+		}
+		
+		if err := json.Unmarshal(bodyBytes, &groupReq); err == nil && groupReq.Type == "BRK" && len(groupReq.Orders) > 0 {
+			// Handle GroupOrderRequest format
+			if len(groupReq.Orders) == 0 {
+				http.Error(w, `{"error": "Orders array cannot be empty"}`, http.StatusBadRequest)
+				return
+			}
+			
+			accountID := groupReq.Orders[0].AccountID
+			if accountID == "" {
+				http.Error(w, `{"error": "AccountID required in orders"}`, http.StatusBadRequest)
+				return
+			}
+			
+			account, err := client.GetAccount(accountID)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
+				return
+			}
+			if account == nil {
+				http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, accountID), http.StatusNotFound)
+				return
+			}
+			
+			// Convert TradeStation format to library format
+			orders := make([]*tradestation.OrderRequest, 0, len(groupReq.Orders))
+			for _, o := range groupReq.Orders {
+				quantity, err := strconv.ParseInt(o.Quantity, 10, 64)
+				if err != nil {
+					http.Error(w, fmt.Sprintf(`{"error": "invalid Quantity: %v"}`, err), http.StatusBadRequest)
+					return
+				}
+				
+				orderReq := &tradestation.OrderRequest{
+					AccountID:      o.AccountID,
+					Symbol:         o.Symbol,
+					Quantity:       quantity,
+					TradeAction:    tradestation.Action(o.TradeAction),
+					TimeInForceDur: tradestation.TimeInForceDuration(o.TimeInForce.Duration),
+				}
+				
+				switch o.OrderType {
+				case "Market":
+					orderReq.OrderType = tradestation.MARKET
+				case "Limit":
+					if o.LimitPrice != "" {
+						limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+						if err == nil {
+							orderReq.OrderType = tradestation.LIMIT
+							orderReq.LimitPrice = limitPrice
+						}
+					}
+				case "StopMarket":
+					if o.StopPrice != "" {
+						stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+						if err == nil {
+							orderReq.OrderType = tradestation.STOP
+							orderReq.StopPrice = stopPrice
+						}
+					}
+				case "StopLimit":
+					if o.LimitPrice != "" && o.StopPrice != "" {
+						limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+						if err == nil {
+							stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+							if err == nil {
+								orderReq.OrderType = tradestation.STOP_LIMIT
+								orderReq.LimitPrice = limitPrice
+								orderReq.StopPrice = stopPrice
+							}
+						}
+					}
+				}
+				
+				orders = append(orders, orderReq)
+			}
+			
+			confirmations, err := account.PlaceGroupOrder(orders, tradestation.GroupOrderTypeBRK)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "placing bracket order: %v"}`, err), http.StatusInternalServerError)
+				return
+			}
+			
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(confirmations)
+			return
+		}
+		
+		// Fall back to simplified format for backward compatibility
 		var req struct {
 			AccountID string  `json:"account_id"`
 			Symbol    string  `json:"symbol"`
@@ -458,7 +628,7 @@ func main() {
 			Target    float64 `json:"target,omitempty"`
 		}
 		
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if err := json.Unmarshal(bodyBytes, &req); err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "invalid request: %v"}`, err), http.StatusBadRequest)
 			return
 		}
@@ -479,6 +649,8 @@ func main() {
 		}
 		
 		// Build bracket order - entry order + stop loss + optional target
+		// Note: TradeStation BRK type requires all orders to be same side (for exiting positions)
+		// Entry brackets (BUY entry + SELL stop/target) should use NORMAL group type
 		orders := []*tradestation.OrderRequest{
 			{
 				AccountID:      req.AccountID,
@@ -513,7 +685,8 @@ func main() {
 			})
 		}
 		
-		confirmations, err := account.PlaceGroupOrder(orders, tradestation.GroupOrderTypeBRK)
+		// Use NORMAL group type for entry brackets (BRK requires same side, for exiting positions only)
+		confirmations, err := account.PlaceGroupOrder(orders, tradestation.GroupOrderTypeNormal)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "placing bracket order: %v"}`, err), http.StatusInternalServerError)
 			return
@@ -523,25 +696,33 @@ func main() {
 		json.NewEncoder(w).Encode(confirmations)
 	})
 	
-	// POST /api/v1/orders/oco - Place OCO order
+	// POST /api/v1/orders/oco - Place OCO order (accepts GroupOrderRequest format)
 	apiV1.HandleFunc("/orders/oco", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		
+		// Accept TradeStation API format (GroupOrderRequest)
 		var req struct {
-			AccountID string                      `json:"account_id"`
-			Orders    []*tradestation.OrderRequest `json:"orders"`
+			Type   string `json:"Type"`
+			Orders []struct {
+				AccountID   string `json:"AccountID"`
+				Symbol      string `json:"Symbol"`
+				Quantity    string `json:"Quantity"` // String per TradeStation API
+				OrderType   string `json:"OrderType"`
+				TradeAction string `json:"TradeAction"`
+				LimitPrice  string `json:"LimitPrice,omitempty"`
+				StopPrice   string `json:"StopPrice,omitempty"`
+				TimeInForce struct {
+					Duration string `json:"Duration"`
+				} `json:"TimeInForce"`
+				Route string `json:"Route,omitempty"`
+			} `json:"Orders"`
 		}
 		
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "invalid request: %v"}`, err), http.StatusBadRequest)
-			return
-		}
-		
-		if req.AccountID == "" {
-			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
 			return
 		}
 		
@@ -550,22 +731,76 @@ func main() {
 			return
 		}
 		
-		account, err := client.GetAccount(req.AccountID)
+		accountID := req.Orders[0].AccountID
+		if accountID == "" {
+			http.Error(w, `{"error": "AccountID required in orders"}`, http.StatusBadRequest)
+			return
+		}
+		
+		account, err := client.GetAccount(accountID)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		if account == nil {
-			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, req.AccountID), http.StatusNotFound)
+			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, accountID), http.StatusNotFound)
 			return
 		}
 		
-		// Set account ID on all orders
-		for _, order := range req.Orders {
-			order.AccountID = req.AccountID
+		// Convert TradeStation format to library format
+		orders := make([]*tradestation.OrderRequest, 0, len(req.Orders))
+		for _, o := range req.Orders {
+			quantity, err := strconv.ParseInt(o.Quantity, 10, 64)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "invalid Quantity: %v"}`, err), http.StatusBadRequest)
+				return
+			}
+			
+			orderReq := &tradestation.OrderRequest{
+				AccountID:      o.AccountID,
+				Symbol:         o.Symbol,
+				Quantity:       quantity,
+				TradeAction:    tradestation.Action(o.TradeAction),
+				TimeInForceDur: tradestation.TimeInForceDuration(o.TimeInForce.Duration),
+			}
+			
+			switch o.OrderType {
+			case "Market":
+				orderReq.OrderType = tradestation.MARKET
+			case "Limit":
+				if o.LimitPrice != "" {
+					limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+					if err == nil {
+						orderReq.OrderType = tradestation.LIMIT
+						orderReq.LimitPrice = limitPrice
+					}
+				}
+			case "StopMarket":
+				if o.StopPrice != "" {
+					stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+					if err == nil {
+						orderReq.OrderType = tradestation.STOP
+						orderReq.StopPrice = stopPrice
+					}
+				}
+			case "StopLimit":
+				if o.LimitPrice != "" && o.StopPrice != "" {
+					limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+					if err == nil {
+						stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+						if err == nil {
+							orderReq.OrderType = tradestation.STOP_LIMIT
+							orderReq.LimitPrice = limitPrice
+							orderReq.StopPrice = stopPrice
+						}
+					}
+				}
+			}
+			
+			orders = append(orders, orderReq)
 		}
 		
-		confirmations, err := account.PlaceGroupOrder(req.Orders, tradestation.GroupOrderTypeOCO)
+		confirmations, err := account.PlaceGroupOrder(orders, tradestation.GroupOrderTypeOCO)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "placing OCO order: %v"}`, err), http.StatusInternalServerError)
 			return
@@ -575,69 +810,55 @@ func main() {
 		json.NewEncoder(w).Encode(confirmations)
 	})
 	
-	// POST /api/v1/orders/confirm - Preview order cost and commission
+	// POST /api/v1/orders/confirm - Preview order cost and commission (accepts TradeStation API format)
 	apiV1.HandleFunc("/orders/confirm", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		
-		var orderReq tradestation.OrderRequest
-		if err := json.NewDecoder(r.Body).Decode(&orderReq); err != nil {
+		// Accept TradeStation API format
+		var req struct {
+			AccountID   string `json:"AccountID"`
+			Symbol      string `json:"Symbol"`
+			Quantity    string `json:"Quantity"`
+			OrderType   string `json:"OrderType"`
+			TradeAction string `json:"TradeAction"`
+			LimitPrice  string `json:"LimitPrice,omitempty"`
+			StopPrice   string `json:"StopPrice,omitempty"`
+			TimeInForce struct {
+				Duration string `json:"Duration"`
+			} `json:"TimeInForce"`
+			Route string `json:"Route,omitempty"`
+		}
+		
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "invalid order request: %v"}`, err), http.StatusBadRequest)
 			return
 		}
 		
-		if orderReq.AccountID == "" {
-			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
-			return
-		}
-		
-		account, err := client.GetAccount(orderReq.AccountID)
-		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
-			return
-		}
-		if account == nil {
-			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, orderReq.AccountID), http.StatusNotFound)
-			return
-		}
-		
-		confirm, err := account.ConfirmOrder(&orderReq)
-		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error": "confirming order: %v"}`, err), http.StatusInternalServerError)
-			return
-		}
-		
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(confirm)
-	})
-	
-	// POST /api/v1/orders/confirm-group - Preview group order costs
-	apiV1.HandleFunc("/orders/confirm-group", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		
-		var req struct {
-			AccountID string                        `json:"account_id"`
-			Orders    []*tradestation.OrderRequest `json:"orders"`
-			Type      string                        `json:"type,omitempty"` // NORMAL, OCO, BRK
-		}
-		
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, fmt.Sprintf(`{"error": "invalid request: %v"}`, err), http.StatusBadRequest)
-			return
-		}
-		
 		if req.AccountID == "" {
-			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
+			http.Error(w, `{"error": "AccountID required"}`, http.StatusBadRequest)
 			return
 		}
-		
-		if len(req.Orders) == 0 {
-			http.Error(w, `{"error": "orders array cannot be empty"}`, http.StatusBadRequest)
+		if req.Symbol == "" {
+			http.Error(w, `{"error": "Symbol required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.Quantity == "" {
+			http.Error(w, `{"error": "Quantity required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.OrderType == "" {
+			http.Error(w, `{"error": "OrderType required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.TradeAction == "" {
+			http.Error(w, `{"error": "TradeAction required"}`, http.StatusBadRequest)
+			return
+		}
+		if req.TimeInForce.Duration == "" {
+			http.Error(w, `{"error": "TimeInForce.Duration required"}`, http.StatusBadRequest)
 			return
 		}
 		
@@ -651,12 +872,179 @@ func main() {
 			return
 		}
 		
+		// Parse quantity from string to int64
+		quantity, err := strconv.ParseInt(req.Quantity, 10, 64)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "invalid Quantity: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		
+		// Parse TimeInForce duration
+		timeInForceDur := tradestation.TimeInForceDuration(req.TimeInForce.Duration)
+		
+		// Create order request
+		orderReq := &tradestation.OrderRequest{
+			AccountID:      req.AccountID,
+			Symbol:         req.Symbol,
+			Quantity:       quantity,
+			TradeAction:    tradestation.Action(req.TradeAction),
+			TimeInForceDur: timeInForceDur,
+		}
+		
+		// Set order type and parse prices
+		switch req.OrderType {
+		case "Market":
+			orderReq.OrderType = tradestation.MARKET
+		case "Limit":
+			if req.LimitPrice != "" {
+				limitPrice, err := strconv.ParseFloat(req.LimitPrice, 64)
+				if err == nil {
+					orderReq.OrderType = tradestation.LIMIT
+					orderReq.LimitPrice = limitPrice
+				}
+			}
+		case "StopMarket":
+			if req.StopPrice != "" {
+				stopPrice, err := strconv.ParseFloat(req.StopPrice, 64)
+				if err == nil {
+					orderReq.OrderType = tradestation.STOP
+					orderReq.StopPrice = stopPrice
+				}
+			}
+		case "StopLimit":
+			if req.LimitPrice != "" && req.StopPrice != "" {
+				limitPrice, err := strconv.ParseFloat(req.LimitPrice, 64)
+				if err == nil {
+					stopPrice, err := strconv.ParseFloat(req.StopPrice, 64)
+					if err == nil {
+						orderReq.OrderType = tradestation.STOP_LIMIT
+						orderReq.LimitPrice = limitPrice
+						orderReq.StopPrice = stopPrice
+					}
+				}
+			}
+		}
+		
+		confirm, err := account.ConfirmOrder(orderReq)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "confirming order: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(confirm)
+	})
+	
+	// POST /api/v1/orders/confirm-group - Preview group order costs (accepts GroupOrderRequest format)
+	apiV1.HandleFunc("/orders/confirm-group", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		
+		// Accept TradeStation API format (GroupOrderRequest)
+		var req struct {
+			Type   string `json:"Type"`
+			Orders []struct {
+				AccountID   string `json:"AccountID"`
+				Symbol      string `json:"Symbol"`
+				Quantity    string `json:"Quantity"` // String per TradeStation API
+				OrderType   string `json:"OrderType"`
+				TradeAction string `json:"TradeAction"`
+				LimitPrice  string `json:"LimitPrice,omitempty"`
+				StopPrice   string `json:"StopPrice,omitempty"`
+				TimeInForce struct {
+					Duration string `json:"Duration"`
+				} `json:"TimeInForce"`
+				Route string `json:"Route,omitempty"`
+			} `json:"Orders"`
+		}
+		
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "invalid request: %v"}`, err), http.StatusBadRequest)
+			return
+		}
+		
+		if len(req.Orders) == 0 {
+			http.Error(w, `{"error": "Orders array cannot be empty"}`, http.StatusBadRequest)
+			return
+		}
+		
+		accountID := req.Orders[0].AccountID
+		if accountID == "" {
+			http.Error(w, `{"error": "AccountID required in orders"}`, http.StatusBadRequest)
+			return
+		}
+		
+		account, err := client.GetAccount(accountID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
+			return
+		}
+		if account == nil {
+			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, accountID), http.StatusNotFound)
+			return
+		}
+		
+		// Convert TradeStation format to library format
+		orders := make([]*tradestation.OrderRequest, 0, len(req.Orders))
+		for _, o := range req.Orders {
+			quantity, err := strconv.ParseInt(o.Quantity, 10, 64)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "invalid Quantity: %v"}`, err), http.StatusBadRequest)
+				return
+			}
+			
+			orderReq := &tradestation.OrderRequest{
+				AccountID:      o.AccountID,
+				Symbol:         o.Symbol,
+				Quantity:       quantity,
+				TradeAction:    tradestation.Action(o.TradeAction),
+				TimeInForceDur: tradestation.TimeInForceDuration(o.TimeInForce.Duration),
+			}
+			
+			switch o.OrderType {
+			case "Market":
+				orderReq.OrderType = tradestation.MARKET
+			case "Limit":
+				if o.LimitPrice != "" {
+					limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+					if err == nil {
+						orderReq.OrderType = tradestation.LIMIT
+						orderReq.LimitPrice = limitPrice
+					}
+				}
+			case "StopMarket":
+				if o.StopPrice != "" {
+					stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+					if err == nil {
+						orderReq.OrderType = tradestation.STOP
+						orderReq.StopPrice = stopPrice
+					}
+				}
+			case "StopLimit":
+				if o.LimitPrice != "" && o.StopPrice != "" {
+					limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+					if err == nil {
+						stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+						if err == nil {
+							orderReq.OrderType = tradestation.STOP_LIMIT
+							orderReq.LimitPrice = limitPrice
+							orderReq.StopPrice = stopPrice
+						}
+					}
+				}
+			}
+			
+			orders = append(orders, orderReq)
+		}
+		
 		groupType := tradestation.GroupOrderTypeNormal
 		if req.Type != "" {
 			groupType = tradestation.GroupOrderType(req.Type)
 		}
 		
-		confirms, err := account.ConfirmGroupOrder(req.Orders, groupType)
+		confirms, err := account.ConfirmGroupOrder(orders, groupType)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "confirming group order: %v"}`, err), http.StatusInternalServerError)
 			return
@@ -709,16 +1097,29 @@ func main() {
 		})
 	})
 	
-	// POST /api/v1/orders/group - Place normal group order (NORMAL type)
+	// POST /api/v1/orders/group - Place normal group order (NORMAL type, accepts GroupOrderRequest format)
 	apiV1.HandleFunc("/orders/group", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		
+		// Accept TradeStation API format (GroupOrderRequest)
 		var req struct {
-			AccountID string                        `json:"account_id"`
-			Orders    []*tradestation.OrderRequest `json:"orders"`
+			Type   string `json:"Type"`
+			Orders []struct {
+				AccountID   string `json:"AccountID"`
+				Symbol      string `json:"Symbol"`
+				Quantity    string `json:"Quantity"` // String per TradeStation API
+				OrderType   string `json:"OrderType"`
+				TradeAction string `json:"TradeAction"`
+				LimitPrice  string `json:"LimitPrice,omitempty"`
+				StopPrice   string `json:"StopPrice,omitempty"`
+				TimeInForce struct {
+					Duration string `json:"Duration"`
+				} `json:"TimeInForce"`
+				Route string `json:"Route,omitempty"`
+			} `json:"Orders"`
 		}
 		
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -726,27 +1127,81 @@ func main() {
 			return
 		}
 		
-		if req.AccountID == "" {
-			http.Error(w, `{"error": "account_id required"}`, http.StatusBadRequest)
-			return
-		}
-		
 		if len(req.Orders) == 0 {
-			http.Error(w, `{"error": "orders array cannot be empty"}`, http.StatusBadRequest)
+			http.Error(w, `{"error": "Orders array cannot be empty"}`, http.StatusBadRequest)
 			return
 		}
 		
-		account, err := client.GetAccount(req.AccountID)
+		accountID := req.Orders[0].AccountID
+		if accountID == "" {
+			http.Error(w, `{"error": "AccountID required in orders"}`, http.StatusBadRequest)
+			return
+		}
+		
+		account, err := client.GetAccount(accountID)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		if account == nil {
-			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, req.AccountID), http.StatusNotFound)
+			http.Error(w, fmt.Sprintf(`{"error": "account %s not found"}`, accountID), http.StatusNotFound)
 			return
 		}
 		
-		orders, err := account.PlaceGroupOrder(req.Orders, tradestation.GroupOrderTypeNormal)
+		// Convert TradeStation format to library format
+		orders := make([]*tradestation.OrderRequest, 0, len(req.Orders))
+		for _, o := range req.Orders {
+			quantity, err := strconv.ParseInt(o.Quantity, 10, 64)
+			if err != nil {
+				http.Error(w, fmt.Sprintf(`{"error": "invalid Quantity: %v"}`, err), http.StatusBadRequest)
+				return
+			}
+			
+			orderReq := &tradestation.OrderRequest{
+				AccountID:      o.AccountID,
+				Symbol:         o.Symbol,
+				Quantity:       quantity,
+				TradeAction:    tradestation.Action(o.TradeAction),
+				TimeInForceDur: tradestation.TimeInForceDuration(o.TimeInForce.Duration),
+			}
+			
+			switch o.OrderType {
+			case "Market":
+				orderReq.OrderType = tradestation.MARKET
+			case "Limit":
+				if o.LimitPrice != "" {
+					limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+					if err == nil {
+						orderReq.OrderType = tradestation.LIMIT
+						orderReq.LimitPrice = limitPrice
+					}
+				}
+			case "StopMarket":
+				if o.StopPrice != "" {
+					stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+					if err == nil {
+						orderReq.OrderType = tradestation.STOP
+						orderReq.StopPrice = stopPrice
+					}
+				}
+			case "StopLimit":
+				if o.LimitPrice != "" && o.StopPrice != "" {
+					limitPrice, err := strconv.ParseFloat(o.LimitPrice, 64)
+					if err == nil {
+						stopPrice, err := strconv.ParseFloat(o.StopPrice, 64)
+						if err == nil {
+							orderReq.OrderType = tradestation.STOP_LIMIT
+							orderReq.LimitPrice = limitPrice
+							orderReq.StopPrice = stopPrice
+						}
+					}
+				}
+			}
+			
+			orders = append(orders, orderReq)
+		}
+		
+		placedOrders, err := account.PlaceGroupOrder(orders, tradestation.GroupOrderTypeNormal)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "placing group order: %v"}`, err), http.StatusInternalServerError)
 			return
@@ -754,8 +1209,8 @@ func main() {
 		
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"orders": orders,
-			"count":  len(orders),
+			"orders": placedOrders,
+			"count":  len(placedOrders),
 			"type":   "NORMAL",
 		})
 	})
@@ -860,17 +1315,30 @@ func main() {
 		}
 		
 		// Parse query parameters
-		intervalStr := r.URL.Query().Get("interval")
-		if intervalStr == "" {
-			intervalStr = "1"
-		}
-		interval := tradestation.BarInterval(intervalStr)
-		
 		unitStr := r.URL.Query().Get("unit")
 		if unitStr == "" {
 			unitStr = "Daily"
 		}
 		unit := tradestation.BarUnit(unitStr)
+		
+		// For Daily/Weekly/Monthly units, interval must be "1"
+		// For Minute unit, interval can be 1, 5, 15, 30, 60
+		intervalStr := r.URL.Query().Get("interval")
+		if intervalStr == "" {
+			if unit == tradestation.UNIT_MINUTE {
+				intervalStr = "1"
+			} else {
+				intervalStr = "1" // Required for Daily/Weekly/Monthly
+			}
+		}
+		
+		// Validate interval for unit
+		if unit != tradestation.UNIT_MINUTE && intervalStr != "1" {
+			http.Error(w, fmt.Sprintf(`{"error": "interval must be \"1\" for %s unit"}`, unitStr), http.StatusBadRequest)
+			return
+		}
+		
+		interval := tradestation.BarInterval(intervalStr)
 		
 		var barsBack *int
 		if barsBackStr := r.URL.Query().Get("barsback"); barsBackStr != "" {
@@ -909,21 +1377,18 @@ func main() {
 			barsBack = &defaultBarsBack
 		}
 		
-		bars, err := client.GetHistoricalBars(symbol, interval, unit, barsBack, startDate, endDate)
+		// Return raw TradeStation format
+		rawResponse, err := client.GetBarsRaw(symbol, interval, unit, barsBack, startDate, endDate)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting bars: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"symbol": symbol,
-			"bars":   bars,
-			"count":  len(bars),
-		})
+		w.Write(rawResponse)
 	})
 	
-	// GET /api/v1/marketdata/symbols/{symbols} - Get symbol information
+	// GET /api/v1/marketdata/symbols/{symbols} - Get symbol information (returns TradeStation format)
 	apiV1.HandleFunc("/marketdata/symbols/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -941,17 +1406,15 @@ func main() {
 			symbols[i] = strings.TrimSpace(symbols[i])
 		}
 		
-		symbolInfo, err := client.GetSymbols(symbols)
+		// Return raw TradeStation format
+		rawResponse, err := client.GetSymbolsRaw(symbols)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting symbol information: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"symbols": symbolInfo,
-			"count":   len(symbolInfo),
-		})
+		w.Write(rawResponse)
 	})
 	
 	// GET /api/v1/marketdata/options/expirations/{underlying} - Get option expirations
@@ -967,18 +1430,15 @@ func main() {
 			return
 		}
 		
-		expirations, err := client.GetOptionExpirations(underlying)
+		// Return raw TradeStation format
+		rawResp, err := client.GetOptionExpirationsRaw(underlying)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option expirations: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"underlying": underlying,
-			"expirations": expirations,
-			"count":      len(expirations),
-		})
+		w.Write(rawResp)
 	})
 	
 	// GET /api/v1/marketdata/options/strikes/{underlying} - Get option strikes
@@ -994,18 +1454,15 @@ func main() {
 			return
 		}
 		
-		strikes, err := client.GetOptionStrikes(underlying)
+		// Return raw TradeStation format
+		rawResp, err := client.GetOptionStrikesRaw(underlying)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option strikes: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"underlying": underlying,
-			"strikes":    strikes,
-			"count":     len(strikes),
-		})
+		w.Write(rawResp)
 	})
 	
 	// GET /api/v1/marketdata/options/spreadtypes - Get option spread types
@@ -1015,17 +1472,15 @@ func main() {
 			return
 		}
 		
-		spreadTypes, err := client.GetOptionSpreadTypes()
+		// Return raw TradeStation format
+		rawResp, err := client.GetOptionSpreadTypesRaw()
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting option spread types: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"spread_types": spreadTypes,
-			"count":        len(spreadTypes),
-		})
+		w.Write(rawResp)
 	})
 	
 	// Streaming endpoints (SSE)
@@ -1155,36 +1610,50 @@ func main() {
 		}
 		
 		// Poll for bar updates and send them as SSE events
-		ticker := time.NewTicker(1 * time.Second)
+		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
+		
+		// Track last bar sent to avoid sending exact duplicates
+		var lastBarHash string = ""
 		
 		for {
 			select {
 			case <-ctx.Done():
-				fmt.Fprintf(w, "data: {\"event\":\"disconnected\"}\n\n")
-				if f, ok := w.(http.Flusher); ok {
-					f.Flush()
-				}
 				return
 			case <-ticker.C:
+				// Check if client is still connected before writing
+				select {
+				case <-ctx.Done():
+					return
+				default:
+				}
+				
 				bar := barStreamSvc.GetLatestBar(symbol)
 				if bar != nil {
 					if bar.Close > 0 || bar.High > 0 || bar.Low > 0 || bar.Open > 0 {
-						barJSON, err := json.Marshal(bar)
-						if err != nil {
-							logrus.Errorf("failed to marshal bar: %v", err)
-							fmt.Fprintf(w, ": heartbeat\n\n")
-						} else {
-							fmt.Fprintf(w, "data: %s\n\n", string(barJSON))
+						// Create a simple hash of the bar data to detect changes
+						barHash := fmt.Sprintf("%.2f:%.2f:%.2f:%.2f:%d", 
+							bar.Open, bar.High, bar.Low, bar.Close, int64(bar.Epoch))
+						
+						// Only send if bar data has changed
+						if barHash != lastBarHash {
+							lastBarHash = barHash
+							barJSON, err := json.Marshal(bar)
+							if err != nil {
+								logrus.Errorf("failed to marshal bar: %v", err)
+								continue
+							}
+							
+							_, writeErr := fmt.Fprintf(w, "data: %s\n\n", string(barJSON))
+							if writeErr != nil {
+								logrus.Warnf("failed to write bar data to client: %v", writeErr)
+								return
+							}
+							if f, ok := w.(http.Flusher); ok {
+								f.Flush()
+							}
 						}
-					} else {
-						fmt.Fprintf(w, ": heartbeat\n\n")
 					}
-				} else {
-					fmt.Fprintf(w, ": waiting for data\n\n")
-				}
-				if f, ok := w.(http.Flusher); ok {
-					f.Flush()
 				}
 			}
 		}
@@ -1192,6 +1661,23 @@ func main() {
 	
 	// Mount API v1 at /api/v1/
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiV1))
+
+	// Order Placement Tester page (register early to avoid conflicts)
+	mux.HandleFunc("/orders/test", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		// Explicitly check the path to ensure we're matching the right route
+		if r.URL.Path != "/orders/test" && r.URL.Path != "/orders/test/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		nav := renderNav("/orders/test")
+		html := fmt.Sprintf(baseHTMLTemplate, "Order Placement Tester", nav, orderTesterPageContent)
+		fmt.Fprint(w, html)
+	})
 
 	// OAuth callback endpoint - handles the redirect from TradeStation
 	mux.HandleFunc("/auth/callback", func(w http.ResponseWriter, r *http.Request) {
@@ -1337,6 +1823,35 @@ func main() {
 			return
 		}
 		json.NewEncoder(w).Encode(positions)
+	})
+	
+	// Orders page
+	mux.HandleFunc("/orders", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			// Only match exact /orders path, not /orders/*
+			if r.URL.Path != "/orders" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			nav := renderNav("/orders")
+			html := fmt.Sprintf(baseHTMLTemplate, "Orders", nav, ordersPageContent)
+			fmt.Fprint(w, html)
+			return
+		}
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	})
+	
+	// Market Data page
+	mux.HandleFunc("/marketdata", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			nav := renderNav("/marketdata")
+			html := fmt.Sprintf(baseHTMLTemplate, "Market Data", nav, marketDataPageContent)
+			fmt.Fprint(w, html)
+			return
+		}
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
 	// Get port from environment or default to 3000

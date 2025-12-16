@@ -54,3 +54,28 @@ func (c *Client) GetIntradayBars(symbol string, interval BarInterval, barsBack i
 	return c.GetHistoricalBars(symbol, interval, UNIT_MINUTE, barsBackPtr, nil, nil)
 }
 
+// GetBarsRaw returns raw bar data in TradeStation format
+func (c *Client) GetBarsRaw(symbol string, interval BarInterval, unit BarUnit, barsBack *int, startDate *time.Time, endDate *time.Time) ([]byte, error) {
+	if c.api == nil {
+		return nil, fmt.Errorf("tradestation API not initialized")
+	}
+
+	req := GetBarsRequest{
+		Symbol:   symbol,
+		Interval: interval,
+		Unit:     unit,
+	}
+
+	if barsBack != nil && startDate == nil {
+		req.BarsBack = barsBack
+	} else if startDate != nil {
+		req.FirstDate = startDate
+	}
+
+	if endDate != nil {
+		req.LastDate = endDate
+	}
+
+	return c.api.GetBarsRaw(req)
+}
+
