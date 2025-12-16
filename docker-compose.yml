@@ -20,6 +20,8 @@ services:
       - TRADESTATION_DEBUG=${TRADESTATION_DEBUG:-false}
     volumes:
       - tradestation-state:/app/.tradestation
+    networks:
+      - trader-network
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "/tradestation-go", "--version"]
@@ -31,3 +33,8 @@ services:
 volumes:
   tradestation-state:
     driver: local
+
+networks:
+  trader-network:
+    external: true
+    name: trader-network
