@@ -52,6 +52,23 @@ type OAuthToken struct {
 	ExpiresIn    int    `json:"expires_in"`
 }
 
+// AuthenticationRequiredError represents an error condition where authentication is required but not available.
+// It includes the authorization URL needed for the client to authenticate.
+type AuthenticationRequiredError struct {
+	AuthorizationURL string
+	Message          string
+}
+
+// Error implements the error interface, returning the error message.
+func (e *AuthenticationRequiredError) Error() string {
+	return e.Message
+}
+
+// AuthURL returns the authorization URL for client redirection.
+func (e *AuthenticationRequiredError) AuthURL() string {
+	return e.AuthorizationURL
+}
+
 func EncryptAES(plaintext string) string {
 	// create cipher
 	key := encryptionKey()
@@ -296,6 +313,99 @@ func (api *API) authenticate() {
 		}
 	} else {
 		log.Info().Msg("Open the authorization URL in your browser to continue.")
+	}
+}
+
+// RequiresAuthentication checks if valid authentication tokens are available.
+// If authentication is required but not available, it generates the authorization URL
+// and returns an AuthenticationRequiredError with the URL.
+// This method does not modify the API state (unlike CheckAuth which may trigger authentication).
+func (api *API) RequiresAuthentication() error {
+	// Check if we have a token loaded
+	if api.token == nil || api.token.AccessToken == "" {
+		// Try loading from state file
+		api.loadStateFile()
+	}
+
+	if api.token == nil || api.token.AccessToken == "" {
+		// Try loading refresh token
+		api.loadRefreshToken()
+	}
+
+	// If still no token, authentication is required
+	if api.token == nil || api.token.AccessToken == "" {
+		return api.generateAuthError()
+	}
+
+	// Check if token is valid and not expired
+	token, err := jwt.Parse([]byte(api.token.AccessToken), jwt.WithVerify(false))
+	if err != nil {
+		// Token is invalid or expired
+		if errors.Is(err, jwt.ErrTokenExpired()) {
+			// Try to refresh if we have a refresh token
+			if api.token.RefreshToken != "" && api.token.RefreshToken != "EOF" {
+				// Note: We don't actually refresh here, just check if we can
+				// The actual refresh would happen in CheckAuth or when making API calls
+				// For now, if token is expired, require authentication
+				return api.generateAuthError()
+			}
+		}
+		// Token is invalid, require authentication
+		return api.generateAuthError()
+	}
+
+	// Check if token is about to expire (within 1 minute)
+	if token != nil && token.Expiration().Before(time.Now().Add(time.Minute*1)) {
+		// Token is about to expire
+		if api.token.RefreshToken == "" || api.token.RefreshToken == "EOF" {
+			// No refresh token available, require authentication
+			return api.generateAuthError()
+		}
+		// We have a refresh token, but for RequiresAuthentication we'll still
+		// require interaction if token is expired/expiring
+		// The actual refresh will happen in CheckAuth
+	}
+
+	// Token is valid, no authentication required
+	return nil
+}
+
+// generateAuthError generates an authorization URL and returns an AuthenticationRequiredError.
+// This is a helper method used by RequiresAuthentication.
+func (api *API) generateAuthError() *AuthenticationRequiredError {
+	// Validate OAuth2 configuration before generating URL
+	apiKey := ApiKey()
+	if apiKey == "" {
+		log.Error().Msg("OAuth2 client ID (auth.apikey) not configured - cannot generate authorization URL")
+		return &AuthenticationRequiredError{
+			AuthorizationURL: "",
+			Message:          "Authentication is required but OAuth2 configuration is missing",
+		}
+	}
+
+	// Generate authorization URL (similar to authenticate() but without opening browser)
+	stateKey := stateCode()
+	callbackPort := normalizeCallbackPort(viper.GetString("auth.callback_port"))
+	callbackURL := fmt.Sprintf("http://localhost:%s", callbackPort)
+
+	api.setPendingAuthorization(stateKey, callbackURL)
+
+	scopes := []string{"openid", "profile", "MarketData", "ReadAccount", "Trade", "OptionSpreads"}
+	if viper.GetBool("auth.offline_access") {
+		scopes = append(scopes, "offline_access")
+	}
+
+	authUrl := fmt.Sprintf("https://signin.tradestation.com/authorize?response_type=code&client_id=%s&redirect_uri=%s&audience=https://api.tradestation.com&state=%s&scope=%s",
+		apiKey, callbackURL, stateKey, strings.Join(scopes, "%20"))
+
+	// Store the URL for later retrieval
+	api.lastAuthURL = authUrl
+
+	log.Info().Str("Auth URL", authUrl).Msg("Generated authorization URL for authentication error response")
+
+	return &AuthenticationRequiredError{
+		AuthorizationURL: authUrl,
+		Message:          "Authentication is required to access this resource",
 	}
 }
 

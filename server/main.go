@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -17,6 +18,18 @@ import (
 	"tradestation-go"
 	"github.com/sirupsen/logrus"
 )
+
+// formatAuthErrorResponse formats an AuthenticationRequiredError as an HTTP 401 JSON response.
+func formatAuthErrorResponse(w http.ResponseWriter, authErr *tradestation.AuthenticationRequiredError) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	response := map[string]string{
+		"error":             "authentication_required",
+		"error_description": "Authentication is required to access this resource",
+		"auth_url":          authErr.AuthorizationURL,
+	}
+	json.NewEncoder(w).Encode(response)
+}
 
 // handleOAuthCallback processes the OAuth callback with code and state
 func handleOAuthCallback(w http.ResponseWriter, r *http.Request, client *tradestation.Client, code, state string) {
@@ -166,6 +179,13 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		accounts, err := client.GetAccounts()
 		if err != nil {
+			// Check if this is an authentication required error
+			var authErr *tradestation.AuthenticationRequiredError
+			if errors.As(err, &authErr) {
+				logrus.Infof("Authentication required for /accounts endpoint: %s", authErr.Message)
+				formatAuthErrorResponse(w, authErr)
+				return
+			}
 			http.Error(w, fmt.Sprintf(`{"error": "%v"}`, err), http.StatusInternalServerError)
 			return
 		}
@@ -187,6 +207,12 @@ func main() {
 		// Get account to verify it exists
 		account, err := client.GetAccount(accountID)
 		if err != nil {
+			// Check if this is an authentication required error
+			var authErr *tradestation.AuthenticationRequiredError
+			if errors.As(err, &authErr) {
+				formatAuthErrorResponse(w, authErr)
+				return
+			}
 			http.Error(w, fmt.Sprintf(`{"error": "retrieving account: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
@@ -212,9 +238,20 @@ func main() {
 		if len(parts) == 2 && parts[1] == "balances" {
 			balance, err := account.GetBalances()
 			if err != nil {
+				// Check if this is an authentication required error
+				var authErr *tradestation.AuthenticationRequiredError
+				if errors.As(err, &authErr) {
+					formatAuthErrorResponse(w, authErr)
+					return
+				}
 				// Fall back to BOD if current balances fail
 				balance, err = account.GetBalancesBOD()
 				if err != nil {
+					var authErr2 *tradestation.AuthenticationRequiredError
+					if errors.As(err, &authErr2) {
+						formatAuthErrorResponse(w, authErr2)
+						return
+					}
 					http.Error(w, fmt.Sprintf(`{"error": "getting balances: %v"}`, err), http.StatusInternalServerError)
 					return
 				}
@@ -228,6 +265,11 @@ func main() {
 		if len(parts) == 2 && parts[1] == "positions" {
 			positions, err := account.GetPositions()
 			if err != nil {
+				var authErr *tradestation.AuthenticationRequiredError
+				if errors.As(err, &authErr) {
+					formatAuthErrorResponse(w, authErr)
+					return
+				}
 				http.Error(w, fmt.Sprintf(`{"error": "getting positions: %v"}`, err), http.StatusInternalServerError)
 				return
 			}
@@ -241,6 +283,11 @@ func main() {
 			symbol := strings.ToUpper(parts[2])
 			positions, err := account.GetPositions()
 			if err != nil {
+				var authErr *tradestation.AuthenticationRequiredError
+				if errors.As(err, &authErr) {
+					formatAuthErrorResponse(w, authErr)
+					return
+				}
 				http.Error(w, fmt.Sprintf(`{"error": "getting positions: %v"}`, err), http.StatusInternalServerError)
 				return
 			}
@@ -262,6 +309,11 @@ func main() {
 		if len(parts) == 2 && parts[1] == "orders" {
 			orders, err := account.GetOrders()
 			if err != nil {
+				var authErr *tradestation.AuthenticationRequiredError
+				if errors.As(err, &authErr) {
+					formatAuthErrorResponse(w, authErr)
+					return
+				}
 				http.Error(w, fmt.Sprintf(`{"error": "getting orders: %v"}`, err), http.StatusInternalServerError)
 				return
 			}
@@ -300,6 +352,11 @@ func main() {
 			// Get all accounts to search for the order
 			accounts, err := client.GetAccounts()
 			if err != nil {
+				var authErr *tradestation.AuthenticationRequiredError
+				if errors.As(err, &authErr) {
+					formatAuthErrorResponse(w, authErr)
+					return
+				}
 				http.Error(w, fmt.Sprintf(`{"error": "getting accounts: %v"}`, err), http.StatusInternalServerError)
 				return
 			}
@@ -308,10 +365,20 @@ func main() {
 			for _, acctInfo := range accounts {
 				account, err := client.GetAccount(acctInfo.AccountID)
 				if err != nil {
+					var authErr *tradestation.AuthenticationRequiredError
+					if errors.As(err, &authErr) {
+						formatAuthErrorResponse(w, authErr)
+						return
+					}
 					continue
 				}
 				orders, err := account.GetOrders()
 				if err != nil {
+					var authErr *tradestation.AuthenticationRequiredError
+					if errors.As(err, &authErr) {
+						formatAuthErrorResponse(w, authErr)
+						return
+					}
 					continue
 				}
 				for _, order := range orders {
@@ -331,6 +398,11 @@ func main() {
 			// Get all accounts to find and cancel the order
 			accounts, err := client.GetAccounts()
 			if err != nil {
+				var authErr *tradestation.AuthenticationRequiredError
+				if errors.As(err, &authErr) {
+					formatAuthErrorResponse(w, authErr)
+					return
+				}
 				http.Error(w, fmt.Sprintf(`{"error": "getting accounts: %v"}`, err), http.StatusInternalServerError)
 				return
 			}
@@ -339,6 +411,11 @@ func main() {
 			for _, acctInfo := range accounts {
 				account, err := client.GetAccount(acctInfo.AccountID)
 				if err != nil {
+					var authErr *tradestation.AuthenticationRequiredError
+					if errors.As(err, &authErr) {
+						formatAuthErrorResponse(w, authErr)
+						return
+					}
 					continue
 				}
 				err = account.CancelOrder(orderID)
@@ -490,6 +567,11 @@ func main() {
 		
 		confirmation, err := account.PlaceOrder(orderReq)
 		if err != nil {
+			var authErr *tradestation.AuthenticationRequiredError
+			if errors.As(err, &authErr) {
+				formatAuthErrorResponse(w, authErr)
+				return
+			}
 			http.Error(w, fmt.Sprintf(`{"error": "placing order: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
@@ -1288,6 +1370,11 @@ func main() {
 		
 		quotes, err := client.GetQuotes([]string{symbol})
 		if err != nil {
+			var authErr *tradestation.AuthenticationRequiredError
+			if errors.As(err, &authErr) {
+				formatAuthErrorResponse(w, authErr)
+				return
+			}
 			http.Error(w, fmt.Sprintf(`{"error": "getting quote: %v"}`, err), http.StatusInternalServerError)
 			return
 		}

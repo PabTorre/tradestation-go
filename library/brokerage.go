@@ -29,6 +29,19 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// handleAPIError checks if the response status code indicates an authentication error
+// and converts it to AuthenticationRequiredError if needed.
+func (api *API) handleAPIError(statusCode int, endpoint string) error {
+	if statusCode == 401 {
+		// API returned 401, generate auth error
+		return api.generateAuthError()
+	}
+	if statusCode >= 400 {
+		return fmt.Errorf("%s %d", endpoint, statusCode)
+	}
+	return nil
+}
+
 type accountResponse struct {
 	Accounts []*Account
 }
@@ -326,6 +339,9 @@ func (api *API) GetAccount(accountID string) (*Account, error) {
 }
 
 func (api *API) GetAccounts() ([]*Account, error) {
+	if err := api.RequiresAuthentication(); err != nil {
+		return nil, err
+	}
 	api.CheckAuth()
 	accounts := accountResponse{
 		Accounts: make([]*Account, 0, 5),
@@ -337,8 +353,8 @@ func (api *API) GetAccounts() ([]*Account, error) {
 		log.Error().Err(err).Msg("account request failed")
 		return nil, err
 	}
-	if resp.StatusCode() >= 400 {
-		return nil, fmt.Errorf("/brokerage/accounts %d", resp.StatusCode())
+	if err := api.handleAPIError(resp.StatusCode(), "/brokerage/accounts"); err != nil {
+		return nil, err
 	}
 
 	// set api on returned accounts
@@ -350,6 +366,9 @@ func (api *API) GetAccounts() ([]*Account, error) {
 }
 
 func (account *Account) GetBalances() (*Balance, error) {
+	if err := account.api.RequiresAuthentication(); err != nil {
+		return nil, err
+	}
 	account.api.CheckAuth()
 	balances := balanceResponse{
 		Balances: make([]*tsBalance, 0, 1),
@@ -363,8 +382,8 @@ func (account *Account) GetBalances() (*Balance, error) {
 		log.Error().Err(err).Msg("account request failed")
 		return nil, err
 	}
-	if resp.StatusCode() >= 400 {
-		return nil, fmt.Errorf("/brokerage/accounts/balances %d", resp.StatusCode())
+	if err := account.api.handleAPIError(resp.StatusCode(), "/brokerage/accounts/balances"); err != nil {
+		return nil, err
 	}
 
 	return parseBalances(balances)
@@ -385,8 +404,8 @@ func (account *Account) GetBalancesBOD() (*Balance, error) {
 		log.Error().Err(err).Msg("account request failed")
 		return nil, err
 	}
-	if resp.StatusCode() >= 400 {
-		return nil, fmt.Errorf("/brokerage/accounts %d", resp.StatusCode())
+	if err := account.api.handleAPIError(resp.StatusCode(), "/brokerage/accounts/bodbalances"); err != nil {
+		return nil, err
 	}
 
 	return parseBalances(balances)
@@ -402,8 +421,8 @@ func (account *Account) GetRawBODBalances() ([]byte, error) {
 		log.Error().Err(err).Msg("account request failed")
 		return nil, err
 	}
-	if resp.StatusCode() >= 400 {
-		return nil, fmt.Errorf("/brokerage/accounts %d: %s", resp.StatusCode(), string(resp.Body()))
+	if err := account.api.handleAPIError(resp.StatusCode(), "/brokerage/accounts/bodbalances"); err != nil {
+		return nil, err
 	}
 
 	return resp.Body(), nil
@@ -552,9 +571,8 @@ func (account *Account) ordersRequest(url string, nextToken string) (*orderRespo
 		log.Error().Err(err).Msg("account request failed")
 		return nil, err
 	}
-	if resp.StatusCode() >= 400 {
-		log.Error().Int("StatusCode", resp.StatusCode()).Msg("Received invalid status code")
-		return nil, fmt.Errorf("/brokerage/accounts %d", resp.StatusCode())
+	if err := account.api.handleAPIError(resp.StatusCode(), "/brokerage/accounts/orders"); err != nil {
+		return nil, err
 	}
 	if len(orders.Errors) != 0 {
 		errorMsgs := make([]string, len(orders.Errors))
@@ -772,6 +790,9 @@ func (account *Account) GetHistoricalOrders(since time.Time) ([]*Order, error) {
 
 // GetOrders retrieves todays orders from tradestation
 func (account *Account) GetOrders() ([]*Order, error) {
+	if err := account.api.RequiresAuthentication(); err != nil {
+		return nil, err
+	}
 	account.api.CheckAuth()
 	allOrders := make([]*tsOrder, 0, 100)
 	url := fmt.Sprintf("/brokerage/accounts/%s/orders", account.AccountID)
@@ -792,6 +813,9 @@ func (account *Account) GetOrders() ([]*Order, error) {
 }
 
 func (account *Account) GetPositions() ([]*Position, error) {
+	if err := account.api.RequiresAuthentication(); err != nil {
+		return nil, err
+	}
 	account.api.CheckAuth()
 	nyc, err := time.LoadLocation("America/New_York")
 	if err != nil {
@@ -808,8 +832,8 @@ func (account *Account) GetPositions() ([]*Position, error) {
 		log.Error().Err(err).Msg("account request failed")
 		return nil, err
 	}
-	if resp.StatusCode() >= 400 {
-		return nil, fmt.Errorf("/brokerage/accounts %d", resp.StatusCode())
+	if err := account.api.handleAPIError(resp.StatusCode(), "/brokerage/accounts/positions"); err != nil {
+		return nil, err
 	}
 	if len(positions.Errors) != 0 {
 		errorMsgs := make([]string, len(positions.Errors))

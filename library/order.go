@@ -344,6 +344,9 @@ func (account *Account) ConfirmGroupOrder(orders []*OrderRequest, groupType Grou
 // valid for Market, Limit, Stop Market, Stop Limit, Options and Order Sends
 // Order (OSO) order types.
 func (account *Account) PlaceOrder(order *OrderRequest) (*Order, error) {
+	if err := account.api.RequiresAuthentication(); err != nil {
+		return nil, err
+	}
 	account.api.CheckAuth()
 
 	orderResp := orderResponse{

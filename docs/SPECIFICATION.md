@@ -157,9 +157,36 @@ func (bm *BrokerManager) PlaceOrder(ctx context.Context, req OrderRequest) (*Ord
 ### Error Handling
 
 - Network errors: Retry with exponential backoff
-- Auth errors: Trigger re-authentication
+- Auth errors: Return HTTP 401 with authorization URL (see Authentication Error Response below)
 - Order errors: Return detailed error with broker message
 - Rate limiting: Queue requests or return error
+
+#### Authentication Error Response
+
+When an API request requires authentication but no valid tokens are available, the server returns an HTTP 401 Unauthorized response with the following JSON structure:
+
+```json
+{
+  "error": "authentication_required",
+  "error_description": "Authentication is required to access this resource",
+  "auth_url": "https://signin.tradestation.com/authorize?response_type=code&client_id=...&redirect_uri=...&state=...&scope=...&audience=..."
+}
+```
+
+**Response Fields**:
+- `error` (string, required): Always `"authentication_required"` for authentication errors
+- `error_description` (string, required): Human-readable description
+- `auth_url` (string, required): OAuth2 authorization URL that clients should redirect users to
+
+**Client Behavior**:
+1. Client receives 401 response with `auth_url`
+2. Client redirects user to `auth_url` for authentication
+3. User completes OAuth2 flow via callback endpoint
+4. Client retries original request (should now succeed)
+
+**Protected Endpoints**: All endpoints that call TradeStation API return this error format when authentication is required.
+
+**Non-Protected Endpoints**: `/health`, `/status`, `/auth/status`, `/auth`, and `/auth/callback` never return this error format.
 
 ## REST API Endpoints
 

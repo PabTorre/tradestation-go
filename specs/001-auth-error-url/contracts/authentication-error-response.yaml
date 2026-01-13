@@ -1,0 +1,88 @@
+# OpenAPI 3.0.3 Schema: Authentication Error Response
+# Feature: 001-auth-error-url
+# Date: 2026-01-13
+
+openapi: 3.0.3
+info:
+  title: Authentication Error Response
+  description: |
+    Error response format returned when an API request requires authentication
+    but no valid authentication tokens are available.
+  version: 1.0.0
+
+paths:
+  /api/v1/{endpoint}:
+    get:
+      summary: Protected endpoint example
+      description: |
+        Any protected endpoint may return a 401 authentication error response
+        when authentication is required but not available.
+      parameters:
+        - name: endpoint
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Any protected API endpoint (e.g., accounts, orders, positions)
+      responses:
+        '200':
+          description: Successful response (when authenticated)
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationErrorResponse'
+              example:
+                error: authentication_required
+                error_description: Authentication is required to access this resource
+                auth_url: https://signin.tradestation.com/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=http://localhost:3000&state=STATE&scope=openid%20profile%20MarketData%20ReadAccount%20Trade&audience=https://api.tradestation.com
+        '500':
+          description: Internal server error (other errors)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericErrorResponse'
+
+components:
+  schemas:
+    AuthenticationErrorResponse:
+      type: object
+      required:
+        - error
+        - error_description
+        - auth_url
+      properties:
+        error:
+          type: string
+          enum:
+            - authentication_required
+          description: Error code indicating authentication is required
+          example: authentication_required
+        error_description:
+          type: string
+          description: Human-readable description of why authentication is required
+          example: Authentication is required to access this resource
+        auth_url:
+          type: string
+          format: uri
+          description: |
+            OAuth2 authorization URL that the client should redirect the user to
+            for authentication. After authentication completes via the callback,
+            the client can retry the original request.
+          example: https://signin.tradestation.com/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=http://localhost:3000&state=STATE&scope=openid%20profile%20MarketData%20ReadAccount%20Trade&audience=https://api.tradestation.com
+      additionalProperties: false
+
+    GenericErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: Error message or description
+          example: Internal server error
