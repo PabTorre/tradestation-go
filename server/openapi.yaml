@@ -185,7 +185,7 @@ paths:
           description: The ID of the TradeStation account.
           schema:
             type: string
-          example: SIM2219235M
+          example: SIM12345678M
       responses:
         '200':
           description: Raw JSON response from TradeStation API
@@ -196,7 +196,7 @@ paths:
                 description: Raw TradeStation API response (structure varies by account type)
                 example:
                   BODBalances:
-                    - AccountID: SIM2219235M
+                    - AccountID: SIM12345678M
                       AccountType: Margin
                       BalanceDetail:
                         AccountBalance: "-15090.3373"
@@ -236,7 +236,7 @@ paths:
           description: The ID of the TradeStation account.
           schema:
             type: string
-          example: SIM2219235M
+          example: SIM12345678M
       responses:
         '200':
           description: Account balance information.
@@ -265,7 +265,7 @@ paths:
           description: The ID of the TradeStation account.
           schema:
             type: string
-          example: SIM2219235M
+          example: SIM12345678M
       responses:
         '200':
           description: "Array of positions (Note: TradeStation format is {\"Positions\": [...], \"Errors\": []}, but we return array directly for convenience)"
@@ -296,7 +296,7 @@ paths:
           description: The ID of the TradeStation account.
           schema:
             type: string
-          example: SIM2219235M
+          example: SIM12345678M
         - name: symbol
           in: path
           required: true
@@ -332,7 +332,7 @@ paths:
           description: The ID of the TradeStation account.
           schema:
             type: string
-          example: SIM2219235M
+          example: SIM12345678M
         - name: status
           in: query
           required: false
@@ -1178,7 +1178,7 @@ components:
         AccountID:
           type: string
           description: TradeStation account ID
-          example: SIM2219235M
+          example: SIM12345678M
         AccountType:
           type: string
           description: Type of account (e.g., Margin, Forex, Futures)
