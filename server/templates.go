@@ -1808,7 +1808,7 @@ const marketDataPageContent = `
       </div>
     </div>
     
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
     <script>
       let currentTab = 'quotes';
       let quoteStreamEventSource = null;
@@ -1933,20 +1933,20 @@ const marketDataPageContent = `
           
           // Destroy existing chart
           if (barsChart) {
-            barsChart.destroy();
+            barsChart.remove();
             barsChart = null;
           }
           
           // Create chart with more space
           const chartDiv = document.createElement('div');
           chartDiv.style.marginBottom = '1rem';
-          chartDiv.innerHTML = '<canvas id="bars-chart" style="height: 600px;"></canvas>';
+          chartDiv.innerHTML = '<div id="bars-chart-container" style="width: 100%; height: 600px;"></div>';
           resultsDiv.innerHTML = '';
           resultsDiv.appendChild(chartDiv);
           
-          const ctx = document.getElementById('bars-chart');
-          if (!ctx) {
-            console.error('Chart canvas element not found!');
+          const chartContainer = document.getElementById('bars-chart-container');
+          if (!chartContainer) {
+            console.error('Chart container element not found!');
             return;
           }
           
@@ -1977,121 +1977,141 @@ const marketDataPageContent = `
             return new Date();
           };
           
-          // Prepare data in chronological order (oldest to newest) - newest will be on the right
-          // TradeStation returns bars in reverse chronological order (newest first), so we reverse to get oldest first
-          const chronologicalBars = [...bars].reverse();
-          const labels = chronologicalBars.map(b => {
-            const date = parseBarTime(b);
-            return date.toLocaleString();
+          // Sort bars chronologically (oldest to newest) - ensures left-to-right time progression
+          // TradeStation may return bars in any order, so we always sort by timestamp
+          const chronologicalBars = [...bars].sort((a, b) => {
+            const timeA = parseBarTime(a).getTime();
+            const timeB = parseBarTime(b).getTime();
+            return timeA - timeB; // Ascending order (oldest first, newest last)
           });
           
-          // TradeStation format: OHLC fields are strings, need to parse them
-          const ohlcData = chronologicalBars.map(b => {
-            // TradeStation returns OHLC as strings, parse them
-            const openStr = b.Open || b.open || '0';
-            const highStr = b.High || b.high || '0';
-            const lowStr = b.Low || b.low || '0';
-            const closeStr = b.Close || b.close || '0';
-            
-            const open = parseFloat(openStr);
-            const high = parseFloat(highStr);
-            const low = parseFloat(lowStr);
-            const close = parseFloat(closeStr);
-            
-            return {
-              x: parseBarTime(b).getTime(),
-              o: isNaN(open) ? 0 : open,
-              h: isNaN(high) ? 0 : high,
-              l: isNaN(low) ? 0 : low,
-              c: isNaN(close) ? 0 : close
-            };
-          });
+          // Convert to TradingView format and filter invalid bars
+          let lastValidClose = null;
+          const chartData = chronologicalBars
+            .map(b => {
+              const date = parseBarTime(b);
+              if (isNaN(date.getTime())) {
+                console.error('Invalid timestamp for bar:', b);
+                return null;
+              }
+              
+              const open = parseFloat(b.Open || b.open || '0');
+              const high = parseFloat(b.High || b.high || '0');
+              const low = parseFloat(b.Low || b.low || '0');
+              const close = parseFloat(b.Close || b.close || '0');
+              
+              // Use previous close if current bar has null/zero values
+              const finalOpen = (open > 0 || high > 0 || low > 0 || close > 0) ? open : (lastValidClose || 0);
+              const finalHigh = (high > 0) ? high : (lastValidClose || 0);
+              const finalLow = (low > 0) ? low : (lastValidClose || 0);
+              const finalClose = (close > 0) ? close : (lastValidClose || 0);
+              
+              if (finalClose > 0) {
+                lastValidClose = finalClose;
+              }
+              
+              // Check if bar has valid data
+              if (finalOpen === 0 && finalHigh === 0 && finalLow === 0 && finalClose === 0) {
+                return null; // Skip invalid bar
+              }
+              
+              return {
+                time: Math.floor(date.getTime() / 1000), // Convert to seconds for TradingView
+                open: finalOpen,
+                high: finalHigh,
+                low: finalLow,
+                close: finalClose
+              };
+            })
+            .filter(d => d !== null); // Remove invalid bars
           
           // Check if we have valid data
-          const validData = ohlcData.filter(d => d.o > 0 || d.h > 0 || d.l > 0 || d.c > 0);
-          let minPrice = 0;
-          let maxPrice = 0;
-          if (validData.length > 0) {
-            const allPrices = validData.flatMap(d => [d.o, d.h, d.l, d.c]);
-            minPrice = Math.min(...allPrices);
-            maxPrice = Math.max(...allPrices);
-          } else {
-            console.error('No valid price data found!');
+          if (chartData.length === 0) {
+            resultsDiv.innerHTML = '<p style="color: var(--danger);">No valid bar data found</p>';
             return;
           }
           
-          const volumes = chronologicalBars.map(b => {
-            const vol = parseFloat(b.TotalVolume || b.total_volume || b.Volume || b.volume || '0');
-            return isNaN(vol) ? 0 : vol;
-          });
-          
-          // Create line chart with OHLC as separate series
+          // Create TradingView chart with basic configuration
           if (barsChart) {
-            barsChart.destroy();
+            barsChart.remove();
             barsChart = null;
           }
           
-          barsChart = new Chart(ctx, {
-              type: 'line',
-              data: {
-                labels: labels,
-                datasets: [
-                  {
-                    label: 'Open',
-                    data: ohlcData.map(d => d.o),
-                    borderColor: '#8b93b7',
-                    backgroundColor: 'rgba(139,147,183,0.1)',
-                    borderWidth: 1,
-                    pointRadius: 0
-                  },
-                  {
-                    label: 'High',
-                    data: ohlcData.map(d => d.h),
-                    borderColor: '#5ce3b9',
-                    backgroundColor: 'rgba(92,227,185,0.1)',
-                    borderWidth: 1,
-                    pointRadius: 0
-                  },
-                  {
-                    label: 'Low',
-                    data: ohlcData.map(d => d.l),
-                    borderColor: '#ff6b8a',
-                    backgroundColor: 'rgba(255,107,138,0.1)',
-                    borderWidth: 1,
-                    pointRadius: 0
-                  },
-                  {
-                    label: 'Close',
-                    data: ohlcData.map(d => d.c),
-                    borderColor: '#6c7bff',
-                    backgroundColor: 'rgba(108,123,255,0.1)',
-                    borderWidth: 2,
-                    fill: false,
-                    pointRadius: 0
-                  }
-                ]
+          // Verify TradingView library is loaded
+          if (typeof LightweightCharts === 'undefined') {
+            console.error('TradingView Lightweight Charts library not loaded!');
+            console.log('Available globals:', Object.keys(window).filter(k => k.toLowerCase().includes('chart') || k.toLowerCase().includes('lightweight')));
+            resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: Charting library failed to load. Please refresh the page.</p>';
+            return;
+          }
+          
+          console.log('LightweightCharts object:', LightweightCharts);
+          console.log('LightweightCharts type:', typeof LightweightCharts);
+          console.log('LightweightCharts keys:', Object.keys(LightweightCharts || {}));
+          console.log('Has createChart?', typeof LightweightCharts?.createChart);
+          console.log('LightweightCharts methods:', Object.keys(LightweightCharts || {}).filter(k => typeof LightweightCharts[k] === 'function'));
+          
+          // Create TradingView chart with time scale configuration for left-to-right chronological display
+          try {
+            barsChart = LightweightCharts.createChart(chartContainer, {
+              layout: {
+                background: { color: '#0f111a' },
+                textColor: '#f4f5fb'
               },
-              options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                aspectRatio: 2.5,
-                plugins: {
-                  legend: { labels: { color: '#f4f5fb' } }
-                },
-                scales: {
-                  x: { 
-                    ticks: { color: '#8b93b7', maxRotation: 45, minRotation: 45 },
-                    grid: { color: 'rgba(255,255,255,0.08)' }
-                  },
-                  y: { 
-                    type: 'linear',
-                    ticks: { color: '#8b93b7', callback: v => '$' + v.toFixed(2) },
-                    grid: { color: 'rgba(255,255,255,0.08)' },
-                    beginAtZero: false
-                  }
-                }
+              grid: {
+                vertLines: { color: 'rgba(255,255,255,0.08)' },
+                horzLines: { color: 'rgba(255,255,255,0.08)' }
+              },
+              width: chartContainer.clientWidth,
+              height: 600,
+              timeScale: {
+                timeVisible: true,
+                secondsVisible: false
+              },
+              crosshair: {
+                mode: LightweightCharts.CrosshairMode.Normal
               }
             });
+            console.log('TradingView chart created successfully');
+            console.log('Chart object type:', typeof barsChart);
+            console.log('Chart object keys:', Object.keys(barsChart || {}));
+            console.log('Has addCandlestickSeries?', typeof barsChart?.addCandlestickSeries);
+            console.log('Chart prototype:', Object.getPrototypeOf(barsChart || {}));
+            console.log('addCandlestickSeries in chart?', 'addCandlestickSeries' in (barsChart || {}));
+            
+            // Check if method exists (may be on prototype, so check directly)
+            if (!barsChart || typeof barsChart.addCandlestickSeries !== 'function') {
+              // Try to get all properties including non-enumerable ones
+              const allProps = [];
+              let obj = barsChart;
+              while (obj && obj !== Object.prototype) {
+                allProps.push(...Object.getOwnPropertyNames(obj));
+                obj = Object.getPrototypeOf(obj);
+              }
+              const methods = [...new Set(allProps)].filter(k => typeof barsChart[k] === 'function' && k.startsWith('add')).slice(0, 10);
+              console.error('All chart properties:', allProps.slice(0, 30));
+              console.error('Chart methods starting with "add":', methods);
+              throw new Error('Chart object missing addCandlestickSeries method. Methods starting with "add": ' + methods.join(', ') + '. Please check TradingView library version.');
+            }
+            
+            // Add candlestick series
+            const candlestickSeries = barsChart.addCandlestickSeries({
+              upColor: '#5ce3b9',
+              downColor: '#ff6b8a',
+              borderVisible: true,
+              wickUpColor: '#5ce3b9',
+              wickDownColor: '#ff6b8a'
+            });
+            
+            // Set data (already sorted chronologically - oldest to newest)
+            candlestickSeries.setData(chartData);
+            console.log('Chart data set:', chartData.length, 'bars');
+          } catch (error) {
+            console.error('Failed to create TradingView chart:', error);
+            console.error('Error details:', error.stack);
+            resultsDiv.innerHTML = '<p style="color: var(--danger);">Error creating chart: ' + error.message + '</p>';
+            return;
+          }
           
           // Add data table with all TradeStation fields
           const tableDiv = document.createElement('div');
