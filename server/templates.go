@@ -2040,16 +2040,9 @@ const marketDataPageContent = `
           // Verify TradingView library is loaded
           if (typeof LightweightCharts === 'undefined') {
             console.error('TradingView Lightweight Charts library not loaded!');
-            console.log('Available globals:', Object.keys(window).filter(k => k.toLowerCase().includes('chart') || k.toLowerCase().includes('lightweight')));
             resultsDiv.innerHTML = '<p style="color: var(--danger);">Error: Charting library failed to load. Please refresh the page.</p>';
             return;
           }
-          
-          console.log('LightweightCharts object:', LightweightCharts);
-          console.log('LightweightCharts type:', typeof LightweightCharts);
-          console.log('LightweightCharts keys:', Object.keys(LightweightCharts || {}));
-          console.log('Has createChart?', typeof LightweightCharts?.createChart);
-          console.log('LightweightCharts methods:', Object.keys(LightweightCharts || {}).filter(k => typeof LightweightCharts[k] === 'function'));
           
           // Create TradingView chart with time scale configuration for left-to-right chronological display
           try {
@@ -2072,29 +2065,8 @@ const marketDataPageContent = `
                 mode: LightweightCharts.CrosshairMode.Normal
               }
             });
-            console.log('TradingView chart created successfully');
-            console.log('Chart object type:', typeof barsChart);
-            console.log('Chart object keys:', Object.keys(barsChart || {}));
-            console.log('Has addCandlestickSeries?', typeof barsChart?.addCandlestickSeries);
-            console.log('Chart prototype:', Object.getPrototypeOf(barsChart || {}));
-            console.log('addCandlestickSeries in chart?', 'addCandlestickSeries' in (barsChart || {}));
             
-            // Check if method exists (may be on prototype, so check directly)
-            if (!barsChart || typeof barsChart.addCandlestickSeries !== 'function') {
-              // Try to get all properties including non-enumerable ones
-              const allProps = [];
-              let obj = barsChart;
-              while (obj && obj !== Object.prototype) {
-                allProps.push(...Object.getOwnPropertyNames(obj));
-                obj = Object.getPrototypeOf(obj);
-              }
-              const methods = [...new Set(allProps)].filter(k => typeof barsChart[k] === 'function' && k.startsWith('add')).slice(0, 10);
-              console.error('All chart properties:', allProps.slice(0, 30));
-              console.error('Chart methods starting with "add":', methods);
-              throw new Error('Chart object missing addCandlestickSeries method. Methods starting with "add": ' + methods.join(', ') + '. Please check TradingView library version.');
-            }
-            
-            // Add candlestick series
+            // Add candlestick series with professional styling
             const candlestickSeries = barsChart.addCandlestickSeries({
               upColor: '#5ce3b9',
               downColor: '#ff6b8a',
@@ -2105,7 +2077,6 @@ const marketDataPageContent = `
             
             // Set data (already sorted chronologically - oldest to newest)
             candlestickSeries.setData(chartData);
-            console.log('Chart data set:', chartData.length, 'bars');
           } catch (error) {
             console.error('Failed to create TradingView chart:', error);
             console.error('Error details:', error.stack);
