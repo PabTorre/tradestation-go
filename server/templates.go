@@ -234,6 +234,13 @@ const baseHTMLTemplate = `<!DOCTYPE html>
     .muted {
       color: var(--muted);
     }
+    /* Override TradingView chart overflow to show X-axis labels */
+    .tv-lightweight-charts {
+      overflow: visible !important;
+    }
+    #bars-chart-container .tv-lightweight-charts {
+      overflow: visible !important;
+    }
   </style>
   <script>
     window.handleAuthClick = async function() {
@@ -1674,11 +1681,8 @@ const ordersPageContent = `
 
 const marketDataPageContent = `
     <div class="card">
-      <h1>Market Data Tester</h1>
+      <h2>Market Data Tester</h2>
       <p class="muted">Interactive tool to test all market data endpoints including quotes, bars, symbols, and options</p>
-    </div>
-    
-    <div class="card">
       <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border);">
         <button class="tab-btn active" onclick="switchTab('quotes')" id="tab-quotes">Quotes</button>
         <button class="tab-btn" onclick="switchTab('bars')" id="tab-bars">Historical Bars</button>
@@ -1689,7 +1693,6 @@ const marketDataPageContent = `
       
       <!-- Quotes Tab -->
       <div id="tab-content-quotes" class="tab-content active">
-        <h2>Quote Tester</h2>
         <div style="display: flex; gap: 1rem; margin-bottom: 1rem; align-items: flex-end;">
           <div style="flex: 1;">
             <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbols (comma-separated)</label>
@@ -1702,19 +1705,18 @@ const marketDataPageContent = `
       
       <!-- Bars Tab -->
       <div id="tab-content-bars" class="tab-content">
-        <h2>Historical Bars Tester</h2>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div style="display: grid; grid-template-columns: 120px 80px 100px 100px auto; gap: 0.75rem; align-items: end; margin-bottom: 0;">
           <div>
-            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol</label>
-            <input type="text" id="bars-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+            <label style="display: block; margin-bottom: 0.25rem; font-size: 0.75rem; color: var(--muted);">Symbol</label>
+            <input type="text" id="bars-symbol" placeholder="AAPL" style="width: 100%; padding: 0.4rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase; font-size: 0.875rem;">
           </div>
           <div>
-            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Interval</label>
-            <input type="number" id="bars-interval" value="1" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+            <label style="display: block; margin-bottom: 0.25rem; font-size: 0.75rem; color: var(--muted);">Interval</label>
+            <input type="number" id="bars-interval" value="1" min="1" style="width: 100%; padding: 0.4rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; font-size: 0.875rem;">
           </div>
           <div>
-            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Unit</label>
-            <select id="bars-unit" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+            <label style="display: block; margin-bottom: 0.25rem; font-size: 0.75rem; color: var(--muted);">Unit</label>
+            <select id="bars-unit" style="width: 100%; padding: 0.4rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; font-size: 0.875rem;">
               <option value="Minute">Minute</option>
               <option value="Daily" selected>Daily</option>
               <option value="Weekly">Weekly</option>
@@ -1722,11 +1724,13 @@ const marketDataPageContent = `
             </select>
           </div>
           <div>
-            <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Bars Back</label>
-            <input type="number" id="bars-back" value="100" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+            <label style="display: block; margin-bottom: 0.25rem; font-size: 0.75rem; color: var(--muted);">Bars Back</label>
+            <input type="number" id="bars-back" value="2500" min="1" style="width: 100%; padding: 0.4rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; font-size: 0.875rem;">
+          </div>
+          <div>
+            <button class="btn btn-primary" onclick="fetchBars()" style="padding: 0.4rem 1rem; font-size: 0.875rem;">Get Bars</button>
           </div>
         </div>
-        <button class="btn btn-primary" onclick="fetchBars()">Get Bars</button>
         <div id="bars-results" style="margin-top: 1rem;"></div>
       </div>
       
@@ -1779,18 +1783,18 @@ const marketDataPageContent = `
         
         <div style="margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 2rem;">
           <h3 style="font-size: 1rem; margin-bottom: 1rem;">Bars Stream</h3>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
             <div>
               <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Symbol</label>
-              <input type="text" id="bars-stream-symbol" placeholder="AAPL" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
+              <input type="text" id="bars-stream-symbol" placeholder="AAPL" style="width: 60%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem; text-transform: uppercase;">
             </div>
             <div>
               <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Interval</label>
-              <input type="number" id="bars-stream-interval" value="1" min="1" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <input type="number" id="bars-stream-interval" value="1" min="1" style="width: 80%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
             </div>
             <div>
               <label style="display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted);">Unit</label>
-              <select id="bars-stream-unit" style="width: 100%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
+              <select id="bars-stream-unit" style="width: 80%; padding: 0.5rem; background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;">
                 <option value="Minute" selected>Minute</option>
                 <option value="Daily">Daily</option>
                 <option value="Weekly">Weekly</option>
@@ -1937,18 +1941,18 @@ const marketDataPageContent = `
             barsChart = null;
           }
           
-          // Create chart with more space
-          const chartDiv = document.createElement('div');
-          chartDiv.style.marginBottom = '1rem';
-          chartDiv.innerHTML = '<div id="bars-chart-container" style="width: 100%; height: 600px;"></div>';
+          // Create chart container - ensure proper sizing for TradingView chart + X-axis
           resultsDiv.innerHTML = '';
-          resultsDiv.appendChild(chartDiv);
+          const chartContainer = document.createElement('div');
+          chartContainer.id = 'bars-chart-container';
+          chartContainer.style.width = '100%';
+          chartContainer.style.height = '500px'; 
+          chartContainer.style.marginBottom = '2rem';
+          chartContainer.style.overflow = 'visible'; // Allow X-axis labels to be visible
+          resultsDiv.appendChild(chartContainer);
           
-          const chartContainer = document.getElementById('bars-chart-container');
-          if (!chartContainer) {
-            console.error('Chart container element not found!');
-            return;
-          }
+          // Force layout recalculation before chart creation
+          void chartContainer.offsetHeight;
           
           
           // Parse dates properly - handle TradeStation format (TimeStamp as ISO string or Epoch as number)
@@ -2056,7 +2060,7 @@ const marketDataPageContent = `
                 horzLines: { color: 'rgba(255,255,255,0.08)' }
               },
               width: chartContainer.clientWidth,
-              height: 600,
+              height: chartContainer.clientHeight, // Main chart area (X-axis adds 28px below, container is 678px total)
               timeScale: {
                 timeVisible: true,
                 secondsVisible: false
@@ -2084,9 +2088,9 @@ const marketDataPageContent = `
             return;
           }
           
-          // Add data table with all TradeStation fields
+          // Add data table with all TradeStation fields - add space above to avoid overlapping chart time axis
           const tableDiv = document.createElement('div');
-          tableDiv.style.marginTop = '1rem';
+          tableDiv.style.marginTop = '2rem';
           tableDiv.style.overflowX = 'auto';
           let tableHtml = '<table style="font-size: 0.85rem; width: 100%;"><thead><tr>' +
             '<th>Time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th>' +
