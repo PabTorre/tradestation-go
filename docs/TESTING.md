@@ -238,3 +238,69 @@ If test helpers are not found:
 - Check package name matches: `package tradestation`
 - Verify file is not excluded by build tags
 
+## Bars API Testing
+
+### Unit Tests for ValidateAndFilterBars
+
+Test the data validation function:
+
+```bash
+go test ./library -v -run TestValidateAndFilterBars
+```
+
+Tests cover:
+- All valid bars pass validation
+- Bars with zero timestamps are filtered
+- Bars with missing OHLC use lastValidClose
+- Bars with all-zero OHLC and no previous close are filtered
+- Empty input handling
+- Partial OHLC handling
+
+### Integration Testing
+
+#### Using the Test Script
+
+```bash
+# From project root
+./test/test-bars-api.sh MSFT 3000
+```
+
+The script tests:
+- Daily bars endpoint
+- Minute interval bars
+- Response structure validation
+- Error handling
+
+#### Manual API Testing
+
+```bash
+# Get daily bars
+curl "http://localhost:3000/api/v1/marketdata/bars/MSFT?unit=Daily&barsback=10" | jq '.'
+
+# Get minute bars
+curl "http://localhost:3000/api/v1/marketdata/bars/MSFT?unit=Minute&interval=1&barsback=10" | jq '.'
+```
+
+#### Frontend Testing
+
+1. Start server: `go run server/main.go`
+2. Open: `http://localhost:3000/marketdata`
+3. Enter symbol, select unit/interval, click "Get Bars"
+4. Verify:
+   - Chart displays with correct time orientation (oldest left, newest right)
+   - Candlesticks display correctly
+   - Tooltips show OHLC values
+   - No JavaScript errors
+
+### Validation Behavior
+
+The API validates and filters bars:
+- **Invalid Timestamps**: Filtered out
+- **Missing OHLC**: Uses last valid close price
+- **All-Zero OHLC**: Filtered if no previous close available
+- **Empty Data**: Returns 404 if all bars invalid
+
+Check server logs for filtered bar counts:
+```
+INFO[0001] Filtered 2 invalid bars for symbol MSFT (returning 98 valid bars)
+```

@@ -661,6 +661,97 @@ func (api *API) GetBars(req GetBarsRequest) ([]*Bar, error) {
 	return res, nil
 }
 
+// ValidateAndFilterBars validates and filters bar data for integrity.
+// It removes bars with invalid timestamps, handles missing OHLC values,
+// and ensures all returned bars have valid data suitable for charting.
+// Returns a filtered slice of valid bars and the number of bars that were filtered out.
+func ValidateAndFilterBars(bars []*Bar) ([]*Bar, int) {
+	if len(bars) == 0 {
+		return bars, 0
+	}
+
+	validBars := make([]*Bar, 0, len(bars))
+	var lastValidClose float64
+	filteredCount := 0
+
+	for _, bar := range bars {
+		// Check for valid timestamp (must not be zero time)
+		if bar.TimeStamp.IsZero() {
+			log.Warn().
+				Float64("Open", bar.Open).
+				Float64("High", bar.High).
+				Float64("Low", bar.Low).
+				Float64("Close", bar.Close).
+				Msg("skipping bar with invalid timestamp (zero time)")
+			filteredCount++
+			continue
+		}
+
+		// Check if bar has any valid OHLC data
+		hasValidOHLC := bar.Open > 0 || bar.High > 0 || bar.Low > 0 || bar.Close > 0
+
+		if !hasValidOHLC {
+			// If no valid OHLC and we have a lastValidClose, use it for all values
+			if lastValidClose > 0 {
+				bar.Open = lastValidClose
+				bar.High = lastValidClose
+				bar.Low = lastValidClose
+				bar.Close = lastValidClose
+				validBars = append(validBars, bar)
+				// Don't update lastValidClose since we're using a placeholder
+			} else {
+				// No valid OHLC and no previous close to use - skip this bar
+				log.Warn().
+					Time("TimeStamp", bar.TimeStamp).
+					Msg("skipping bar with all-zero/null OHLC values and no previous valid close")
+				filteredCount++
+				continue
+			}
+		} else {
+			// Bar has at least one valid OHLC value
+			// Fill in missing values with lastValidClose if available
+			if bar.Open == 0 && lastValidClose > 0 {
+				bar.Open = lastValidClose
+			}
+			if bar.High == 0 && lastValidClose > 0 {
+				bar.High = lastValidClose
+			}
+			if bar.Low == 0 && lastValidClose > 0 {
+				bar.Low = lastValidClose
+			}
+			if bar.Close == 0 && lastValidClose > 0 {
+				bar.Close = lastValidClose
+			}
+
+			// Update lastValidClose if we have a valid close
+			if bar.Close > 0 {
+				lastValidClose = bar.Close
+			} else if bar.High > 0 {
+				// Fallback to high if close is missing
+				lastValidClose = bar.High
+			} else if bar.Low > 0 {
+				// Fallback to low if both close and high are missing
+				lastValidClose = bar.Low
+			} else if bar.Open > 0 {
+				// Fallback to open if only open is available
+				lastValidClose = bar.Open
+			}
+
+			validBars = append(validBars, bar)
+		}
+	}
+
+	if filteredCount > 0 {
+		log.Info().
+			Int("total_bars", len(bars)).
+			Int("valid_bars", len(validBars)).
+			Int("filtered_bars", filteredCount).
+			Msg("bar validation completed")
+	}
+
+	return validBars, filteredCount
+}
+
 // GetDailyBars is a convenience method to get daily bars
 func (api *API) GetDailyBars(symbol string, barsBack int, startDate *time.Time) ([]*Bar, error) {
 	req := GetBarsRequest{

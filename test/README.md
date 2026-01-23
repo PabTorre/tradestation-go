@@ -1,70 +1,66 @@
-# Test Organization
+# Frontend Tests
 
-This directory contains shared test utilities and integration test helpers that may be used across multiple test files.
+Playwright end-to-end tests for the tradestation-go frontend.
 
-## Test Structure
+## Setup
 
-Following Go best practices:
-
-### Unit Tests
-- Located in `library/*_test.go` files
-- Same package as source code (can test unexported functions)
-- Use mocks and test helpers from `testhelpers.go`
-- Run with: `go test ./library/...`
-
-### Integration Tests
-- Located in `library/*_integration_test.go` files
-- Same package as source code
-- Use build tag `//go:build integration`
-- Require real TradeStation API credentials
-- Run with: `go test -tags=integration ./library/...`
-
-### Test Helpers
-- Located in `library/testhelpers.go`
-- Shared test utilities (mocks, fakes, helpers)
-- Not included in build (no `_test.go` suffix)
+```bash
+cd test
+npm install
+npx playwright install
+```
 
 ## Running Tests
 
-### Unit Tests Only
 ```bash
-go test ./library/...
+# Run all tests
+npm test
+
+# Run with UI mode
+npm run test:ui
+
+# Run in headed mode (see browser)
+npm run test:headed
+
+# Run in debug mode
+npm run test:debug
+
+# Run specific browser
+npm run test:chromium
+npm run test:firefox
+npm run test:webkit
+
+# Run all browsers
+npm run test:all-browsers
 ```
 
-### Integration Tests Only
-```bash
-go test -tags=integration ./library/...
-```
+## Test Structure
 
-### All Tests
-```bash
-go test -tags=integration ./library/...
-```
+- `e2e/bars-chart.spec.ts` - Tests for bars chart functionality (Phase 6 validation)
 
-### With Coverage
-```bash
-go test -cover ./library/...
-go test -tags=integration -cover ./library/...
-```
+## Test Coverage
 
-## Test Files
+The tests cover Phase 6 validation tasks:
 
-- `library/testhelpers.go` - Shared test helpers and mocks
-- `library/account_info_test.go` - Unit tests for account_info.go
-- `library/account_info_integration_test.go` - Integration tests for account_info.go
+- **T029**: Performance validation (chart renders within 2 seconds)
+- **T030**: Page load time validation
+- **T031**: All supported intervals (minute, daily, weekly, monthly)
+- **T032**: Edge cases (invalid symbols, empty data, large datasets)
+- **T033**: Data table display
+- **T034**: Symbol input and interval/unit selection
+- **T035**: JavaScript error checking
+- **T036**: Chart styling verification
+- **T037**: Multi-browser testing (via Playwright config)
+- **T038**: Quickstart.md validation checklist
 
-## Adding New Tests
+## Configuration
 
-1. **Unit Test**: Create `library/<source_file>_test.go` in the same package
-2. **Integration Test**: Create `library/<source_file>_integration_test.go` with `//go:build integration`
-3. **Test Helper**: Add to `library/testhelpers.go` if reusable
+Tests are configured in `playwright.config.ts`:
+- Base URL: `http://localhost:3000` (or `BASE_URL` env var)
+- Browsers: Chromium, Firefox, WebKit
+- Auto-starts server if not running
 
-## Best Practices
+## Environment Variables
 
-1. Keep unit tests fast and isolated
-2. Use build tags for integration tests
-3. Extract common test helpers to `testhelpers.go`
-4. One test file per source file
-5. Test both success and error cases
-6. Use table-driven tests for multiple scenarios
-
+- `BASE_URL`: Override base URL (default: `http://localhost:3000`)
+- `CI`: Set to `true` in CI environments (enables retries, single worker)

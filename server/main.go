@@ -1464,15 +1464,62 @@ func main() {
 			barsBack = &defaultBarsBack
 		}
 		
-		// Return raw TradeStation format
-		rawResponse, err := client.GetBarsRaw(symbol, interval, unit, barsBack, startDate, endDate)
+		// Get bars using GetHistoricalBars() which parses and converts to Bar structs
+		bars, err := client.GetHistoricalBars(symbol, interval, unit, barsBack, startDate, endDate)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": "getting bars: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
 		
+		// Validate and filter bars for data integrity
+		validBars, filteredCount := tradestation.ValidateAndFilterBars(bars)
+		
+		// Return error if no valid bars after filtering
+		if len(validBars) == 0 {
+			http.Error(w, `{"error": "no valid bar data found"}`, http.StatusNotFound)
+			return
+		}
+		
+		// Log if bars were filtered (for debugging)
+		if filteredCount > 0 {
+			logrus.Infof("Filtered %d invalid bars for symbol %s (returning %d valid bars)", filteredCount, symbol, len(validBars))
+		}
+		
+		// Convert to TradeStation format for frontend compatibility
+		// Frontend expects: {"Bars": [...]} with each bar having TimeStamp, Epoch, Open, High, Low, Close, etc.
+		type barResponse struct {
+			Bars []map[string]interface{} `json:"Bars"`
+		}
+		
+		barList := make([]map[string]interface{}, len(validBars))
+		for i, bar := range validBars {
+			barMap := map[string]interface{}{
+				"TimeStamp":    bar.TimeStamp.Format("2006-01-02T15:04:05Z"),
+				"Epoch":        bar.Epoch,
+				"Open":         fmt.Sprintf("%.6f", bar.Open),
+				"High":         fmt.Sprintf("%.6f", bar.High),
+				"Low":          fmt.Sprintf("%.6f", bar.Low),
+				"Close":        fmt.Sprintf("%.6f", bar.Close),
+				"TotalVolume":  fmt.Sprintf("%d", bar.TotalVolume),
+				"BarStatus":    string(bar.BarStatus),
+				"UpTicks":      bar.UpTicks,
+				"UpVolume":     bar.UpVolume,
+				"DownTicks":    bar.DownTicks,
+				"DownVolume":   bar.DownVolume,
+				"TotalTicks":   bar.TotalTicks,
+				"UnchangedTicks":   bar.UnchangedTicks,
+				"UnchangedVolume": bar.UnchangedVolume,
+				"OpenInterest": fmt.Sprintf("%d", bar.OpenInterest),
+				"IsRealtime":   bar.IsRealtime,
+				"IsEndOfHistory": bar.IsEndOfHistory,
+			}
+			barList[i] = barMap
+		}
+		
+		response := barResponse{Bars: barList}
+		
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(rawResponse)
+		json.NewEncoder(w).Encode(response)
 	})
 	
 	// GET /api/v1/marketdata/symbols/{symbols} - Get symbol information (returns TradeStation format)

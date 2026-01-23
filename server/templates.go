@@ -1981,55 +1981,31 @@ const marketDataPageContent = `
             return new Date();
           };
           
+          // API now handles data validation and filtering, so we just need to:
+          // 1. Sort bars chronologically (API doesn't guarantee order)
+          // 2. Convert to TradingView format
+          
           // Sort bars chronologically (oldest to newest) - ensures left-to-right time progression
-          // TradeStation may return bars in any order, so we always sort by timestamp
           const chronologicalBars = [...bars].sort((a, b) => {
             const timeA = parseBarTime(a).getTime();
             const timeB = parseBarTime(b).getTime();
             return timeA - timeB; // Ascending order (oldest first, newest last)
           });
           
-          // Convert to TradingView format and filter invalid bars
-          let lastValidClose = null;
-          const chartData = chronologicalBars
-            .map(b => {
-              const date = parseBarTime(b);
-              if (isNaN(date.getTime())) {
-                console.error('Invalid timestamp for bar:', b);
-                return null;
-              }
-              
-              const open = parseFloat(b.Open || b.open || '0');
-              const high = parseFloat(b.High || b.high || '0');
-              const low = parseFloat(b.Low || b.low || '0');
-              const close = parseFloat(b.Close || b.close || '0');
-              
-              // Use previous close if current bar has null/zero values
-              const finalOpen = (open > 0 || high > 0 || low > 0 || close > 0) ? open : (lastValidClose || 0);
-              const finalHigh = (high > 0) ? high : (lastValidClose || 0);
-              const finalLow = (low > 0) ? low : (lastValidClose || 0);
-              const finalClose = (close > 0) ? close : (lastValidClose || 0);
-              
-              if (finalClose > 0) {
-                lastValidClose = finalClose;
-              }
-              
-              // Check if bar has valid data
-              if (finalOpen === 0 && finalHigh === 0 && finalLow === 0 && finalClose === 0) {
-                return null; // Skip invalid bar
-              }
-              
-              return {
-                time: Math.floor(date.getTime() / 1000), // Convert to seconds for TradingView
-                open: finalOpen,
-                high: finalHigh,
-                low: finalLow,
-                close: finalClose
-              };
-            })
-            .filter(d => d !== null); // Remove invalid bars
+          // Convert to TradingView format (API has already validated and filtered invalid bars)
+          const chartData = chronologicalBars.map(b => {
+            const date = parseBarTime(b);
+            // API ensures valid timestamps, but we still need to parse for conversion
+            return {
+              time: Math.floor(date.getTime() / 1000), // Convert to seconds for TradingView
+              open: parseFloat(b.Open || b.open || '0'),
+              high: parseFloat(b.High || b.high || '0'),
+              low: parseFloat(b.Low || b.low || '0'),
+              close: parseFloat(b.Close || b.close || '0')
+            };
+          });
           
-          // Check if we have valid data
+          // API should never return empty array (returns 404 instead), but check anyway
           if (chartData.length === 0) {
             resultsDiv.innerHTML = '<p style="color: var(--danger);">No valid bar data found</p>';
             return;

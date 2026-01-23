@@ -370,7 +370,7 @@ tradestation-go/
 ## Future Enhancements
 
 1. Support for multiple TradeStation accounts
-2. Order modification (if TradeStation supports)
+2. Order modification
 3. Advanced order types
 4. WebSocket reconnection with exponential backoff
 5. Order execution analytics
